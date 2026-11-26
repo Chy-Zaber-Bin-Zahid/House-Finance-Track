@@ -6,7 +6,7 @@ import { useMe, useSetEntry } from "@/components/hooks";
 import { useQuery } from "@tanstack/react-query";
 import { StatusToggle } from "@/components/status-toggle";
 import { ButtonLink, Card, Field, Loading, Notice, PageHeading, Select } from "@/components/ui";
-import { api, ApiError, type Cell, type MonthRow } from "@/lib/api";
+import { api, ApiError, type Cell, type EntryStatus, type MonthRow } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { HOUSE_CONFIG } from "@/lib/config";
 import { formatAmount, parseAmount } from "@/lib/format";
@@ -70,7 +70,9 @@ export function MonthScreen({ year, month }: { year: number; month: number }) {
             </label>
             <Select
               id="month-picker"
-              className="w-auto"
+              fit
+              /* Wide enough for "September", so the buttons beside it stay put as the month changes. */
+              className="min-w-[140px]"
               value={month}
               onChange={(e) => router.push(`/month/${year}/${e.target.value}`)}
             >
@@ -105,7 +107,7 @@ export function MonthScreen({ year, month }: { year: number; month: number }) {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(380px,1fr))] items-start gap-6">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] items-start gap-6">
         <Card className="px-[22px] pt-[19px] pb-[21px]">
           <div className="mb-3.5 flex items-baseline gap-2.5">
             <h2 className="text-[17px] font-semibold">Bills</h2>
@@ -113,7 +115,7 @@ export function MonthScreen({ year, month }: { year: number; month: number }) {
               {formatAmount(billTotal, currency)}
             </span>
           </div>
-          <div className="flex flex-col gap-[11px]">
+          <div className="@container flex flex-col gap-[11px]">
             {data.billTypes.length === 0 ? (
               <p className="text-[13px] text-muted-2">
                 No bill types yet. Add one and it becomes a column on the sheet.
@@ -158,7 +160,7 @@ export function MonthScreen({ year, month }: { year: number; month: number }) {
               {formatAmount(rentTotal, currency)}
             </span>
           </div>
-          <div className="flex flex-col gap-[11px]">
+          <div className="@container flex flex-col gap-[11px]">
             {data.tenancies.length === 0 ? (
               <p className="text-[13px] text-muted-2">
                 Nobody was renting this month. Assign a tenant to a unit and this fills in.
@@ -248,12 +250,18 @@ function EntryRow({
   failed?: boolean;
   boldLabel?: boolean;
   onAmount: (amount: number) => void;
-  onStatus: (status: "paid" | "upcoming") => void;
+  onStatus: (status: EntryStatus) => void;
 }) {
   const [draft, setDraft] = useState(cell.amount === 0 ? "" : String(cell.amount));
 
   return (
-    <div className="flex items-center gap-[13px]">
+    /*
+     * Label, amount and the three status buttons need about 440px on one line.
+     * A narrower card — any phone — gives the buttons a line of their own under
+     * the amount, rather than squeezing the amount box to nothing. Sized off
+     * the card, not the screen, because the cards sit side by side on desktop.
+     */
+    <div className="grid grid-cols-[74px_minmax(0,1fr)] items-center gap-x-[13px] gap-y-2 @md:flex">
       <span className={cn("w-[74px] shrink-0 text-sm", boldLabel ? "font-semibold" : "font-medium")}>
         {label}
       </span>
@@ -271,6 +279,7 @@ function EntryRow({
         }}
       />
       <StatusToggle
+        className="col-span-2"
         value={cell.status}
         disabled={!editable}
         onChange={onStatus}

@@ -42,9 +42,17 @@ export const AUDIT_ACTIONS = {
   "document.removed": "Removed a file",
   "entry.rent_set": "Recorded rent",
   "entry.bill_set": "Recorded a bill",
+  "sheet.imported": "Imported from the spreadsheet",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
+
+/**
+ * Actions only a script performs. Their actor never had an account, so the
+ * page must not mark it "gone" the way it marks a person whose account was
+ * removed.
+ */
+const SCRIPTED: ReadonlySet<string> = new Set<AuditAction>(["sheet.imported"]);
 
 /**
  * Write one line of the trail.
@@ -127,6 +135,7 @@ export type AuditPage = {
     id: number;
     actorEmail: string;
     stillAnAccount: boolean;
+    byScript: boolean;
     action: string;
     label: string;
     subject: string;
@@ -175,6 +184,7 @@ export async function readAuditLog(
       id: row.id,
       actorEmail: row.actorEmail,
       stillAnAccount: live.has(row.actorEmail),
+      byScript: SCRIPTED.has(row.action),
       action: row.action,
       label: AUDIT_ACTIONS[row.action as AuditAction] ?? row.action,
       subject: row.subject,

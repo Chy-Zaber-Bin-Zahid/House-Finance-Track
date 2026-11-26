@@ -76,15 +76,45 @@ export function ButtonLink({
   return <Link className={buttonClasses(variant, className)} {...props} />;
 }
 
-const fieldBase =
-  "w-full rounded-field border border-line-12 bg-white px-[11px] py-2 text-sm text-ink outline-none transition-colors hover:border-line-22 focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgb(23_131_92_/_0.14)] placeholder:text-muted-2";
+/*
+ * Every control, without a width or a size. Those are added by each control
+ * from its own props rather than passed in `className`: `cn` only joins, so a
+ * `w-auto` passed in sat beside the base `w-full` and lost to it, and dropdowns
+ * meant to hug "2026" stretched across the header instead.
+ *
+ * The vertical padding makes a field 40px tall, the same as a button, so a
+ * dropdown sitting beside "Export to Excel" or an "Assign" button lines up.
+ */
+const fieldShape =
+  "rounded-field border border-line-12 bg-white text-ink outline-none transition-colors hover:border-line-22 focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgb(23_131_92_/_0.14)] placeholder:text-muted-2 disabled:cursor-not-allowed disabled:bg-surface disabled:text-muted";
+const fieldSize = "px-[11px] py-[9px] text-sm";
+const fieldBase = cn(fieldShape, fieldSize, "w-full");
 
 export function Field({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(fieldBase, className)} {...props} />;
 }
 
-export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cn(fieldBase, "cursor-pointer pr-[30px]", className)} {...props} />;
+/**
+ * A dropdown. `ui-select` (app/globals.css) draws the arrow and, where the
+ * browser allows it, styles the opened list to match the app.
+ *
+ * `fit` sizes it to its content instead of filling its column — for a picker
+ * sitting in a row of buttons, like the year or the month. Where the styled
+ * list is in use the content is the *chosen* option, so a picker whose options
+ * differ in length should also get a `min-w-*` that fits the longest, or the
+ * buttons beside it shift each time the choice changes.
+ */
+export function Select({
+  className,
+  fit = false,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { fit?: boolean }) {
+  return (
+    <select
+      className={cn("ui-select cursor-pointer", fieldShape, "py-[9px] pl-[11px] text-sm", fit ? "w-auto" : "w-full", className)}
+      {...props}
+    />
+  );
 }
 
 export function TextArea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
@@ -117,6 +147,19 @@ export function UpcomingDot({ className }: { className?: string }) {
     <i
       aria-hidden="true"
       className={cn("block size-[9px] shrink-0 rounded-full bg-amber", className)}
+    />
+  );
+}
+
+/**
+ * The rose ring that marks a pending cell. A hollow shape beside the filled
+ * upcoming dot, so the two read apart without telling amber from rose.
+ */
+export function PendingRing({ className }: { className?: string }) {
+  return (
+    <i
+      aria-hidden="true"
+      className={cn("block size-[9px] shrink-0 rounded-full border-2 border-rose", className)}
     />
   );
 }

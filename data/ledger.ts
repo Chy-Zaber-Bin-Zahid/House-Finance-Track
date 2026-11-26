@@ -2,9 +2,10 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { billEntries, billTypes, rentEntries, tenancies, tenants, units } from "@/db/schema";
 import { NotFound, StillReferenced } from "./errors";
+import type { EntryStatus } from "@/lib/api";
 import { covers, fromPeriod } from "./period";
 
-export type EntryStatus = "paid" | "upcoming";
+export type { EntryStatus };
 
 /* ------------------------------- bill types ------------------------------ */
 

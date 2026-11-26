@@ -135,7 +135,7 @@ export function ApprovalsScreen() {
                             </label>
                             <Select
                               id={`role-${row.id}`}
-                              className="w-auto py-1.5 text-[13px]"
+                              fit
                               value={choice[row.id] ?? "viewer"}
                               onChange={(e) =>
                                 setChoice((c) => ({

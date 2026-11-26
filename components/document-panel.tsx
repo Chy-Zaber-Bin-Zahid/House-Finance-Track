@@ -113,7 +113,7 @@ export function DocumentPanel({
               {busy ? "Uploading…" : "Drop a document here"}
             </span>
             <span className="block text-[13px] text-muted">
-              Agreement, ID, meter photo — PDF, JPG or PNG, up to 10 MB
+              Agreement, ID, meter photo — PDF, Word, JPG or PNG, up to 10 MB
             </span>
           </button>
 
@@ -121,7 +121,18 @@ export function DocumentPanel({
             ref={inputRef}
             type="file"
             multiple
-            accept=".pdf,image/*"
+            /* Word files are stored as-is and served as a download, never
+             * rendered in the page — see INLINE_TYPES in data/files.ts. Both
+             * the extension and the MIME type are listed because some
+             * browsers filter the picker by one and some by the other. */
+            accept={[
+              ".pdf",
+              "image/*",
+              ".doc",
+              ".docx",
+              "application/msword",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ].join(",")}
             className="hidden"
             onChange={(e) => {
               void accept(e.target.files);

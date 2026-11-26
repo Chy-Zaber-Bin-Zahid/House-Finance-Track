@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useMe } from "@/components/hooks";
 import { CloseIcon, MenuIcon, PaidTickIcon } from "@/components/icons";
 import { LogoMark } from "@/components/logo";
-import { UpcomingDot } from "@/components/ui";
+import { PendingRing, UpcomingDot } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { HOUSE_CONFIG } from "@/lib/config";
 import { api } from "@/lib/api";
@@ -85,6 +85,10 @@ export function SiteHeader() {
             <span className="flex items-center gap-1.5">
               <PaidTickIcon />
               Paid
+            </span>
+            <span className="flex items-center gap-1.5">
+              <PendingRing />
+              Pending
             </span>
             <span className="flex items-center gap-1.5">
               <UpcomingDot />

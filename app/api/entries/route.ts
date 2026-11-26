@@ -3,6 +3,7 @@ import { requireEditor, requireEditorForYear } from "@/data/guard";
 import { currentActor, toResponse } from "@/data/http";
 import { setBillAmount, setRentAmount, type EntryStatus } from "@/data/ledger";
 import { db } from "@/db/client";
+import { isEntryStatus } from "@/lib/api";
 
 type Body = {
   kind?: "rent" | "bill";
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
     if (body.amount !== undefined && (typeof body.amount !== "number" || body.amount < 0)) {
       return Response.json({ error: "An amount cannot be negative." }, { status: 400 });
     }
-    if (body.status !== undefined && body.status !== "paid" && body.status !== "upcoming") {
+    if (body.status !== undefined && !isEntryStatus(body.status)) {
       return Response.json({ error: "Unknown status." }, { status: 400 });
     }
 

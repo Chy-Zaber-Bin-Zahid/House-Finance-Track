@@ -137,6 +137,21 @@ describe("the entries endpoint checks who before it checks what", () => {
     );
     expect(response.status).toBe(400);
   });
+
+  it("refuses a status the sheet does not use", async () => {
+    await signedInAs("super_admin");
+    const { POST } = await import("@/app/api/entries/route");
+    const response = await POST(
+      jsonRequest("http://t/api/entries", "POST", {
+        kind: "bill",
+        targetId: 1,
+        year: YEAR,
+        month: 1,
+        status: "overdue",
+      }),
+    );
+    expect(response.status).toBe(400);
+  });
 });
 
 describe("the year lock reaches the routes, not just the guard", () => {

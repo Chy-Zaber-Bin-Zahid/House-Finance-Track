@@ -1,6 +1,24 @@
 /** The shapes the server sends. One definition, shared by every screen. */
 
-export type EntryStatus = "paid" | "upcoming";
+/**
+ * Where a figure stands, in the three words the owner's sheet uses.
+ *
+ * Paid is settled. Pending is billed and waiting to be paid — the amount is
+ * known and owed now. Upcoming is not due yet, so its amount may still be zero.
+ */
+export const ENTRY_STATUSES = ["paid", "pending", "upcoming"] as const;
+export type EntryStatus = (typeof ENTRY_STATUSES)[number];
+
+export const STATUS_LABEL: Record<EntryStatus, string> = {
+  paid: "Paid",
+  pending: "Pending",
+  upcoming: "Upcoming",
+};
+
+export function isEntryStatus(value: unknown): value is EntryStatus {
+  return typeof value === "string" && (ENTRY_STATUSES as readonly string[]).includes(value);
+}
+
 export type Role = "owner" | "super_admin" | "viewer";
 
 export type Cell = { amount: number; status: EntryStatus };
@@ -52,6 +70,8 @@ export type AuditEvent = {
   actorEmail: string;
   /** False once the account behind the email is gone; the line still stands. */
   stillAnAccount: boolean;
+  /** Written by a script such as the sheet import, which never had an account. */
+  byScript: boolean;
   action: string;
   label: string;
   subject: string;

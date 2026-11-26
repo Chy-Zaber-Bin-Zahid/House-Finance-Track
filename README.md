@@ -21,8 +21,11 @@ want a record of who changed what. Everything lives on your own server and your 
   they rented. They meet in a *tenancy*, which has a start, an optional end, and a rent.
 - **Closed years stay closed.** The current year is writable. Any earlier year is read-only
   until someone deliberately unlocks it, and the unlock belongs to that one browser session.
-- **Tenant files.** Photos and documents go to object storage, are served only through the app
-  behind an access check, and are removed from the bucket when they are deleted or replaced.
+- **Paid, pending, upcoming.** Every figure carries the same three statuses as the owner's sheet:
+  paid is settled, pending is billed and owed now, upcoming is not due yet.
+- **Tenant files.** Photos and documents (PDF, Word, images) go to object storage, are served only
+  through the app behind an access check, and are removed from the bucket when they are deleted or
+  replaced.
 - **An audit log.** Who changed which figure, when, and what it was before. Owner-only.
 - **Accounts with three roles.** The owner runs the house, super-admins keep the sheet, viewers
   can only look.
@@ -77,6 +80,41 @@ first boot and cannot be registered for.
 > **The one thing that trips people up:** `drizzle-kit` does not load `.env.local` the way
 > `next dev` does, so `npm run db:migrate` fails with `[x] url: ''` unless you export the
 > variables first. That is the `set -a && source .env.local && set +a` line above.
+
+---
+
+## Importing the spreadsheet
+
+The app was modelled on a Google Sheet with one tab per year. To bring a year's figures across:
+
+1. In Google Sheets, open the year's tab and use **File → Download → Comma-separated values**.
+   Do it for each year you want. The download is named after the tab, e.g.
+   `Mirpur House Finance - 2025.csv`, and the importer reads the year from that name.
+2. Look before you write — this prints what would change and writes nothing:
+
+   ```bash
+   npm run db:import -- "Mirpur House Finance - 2025.csv" "Mirpur House Finance - 2026.csv"
+   ```
+
+3. Apply it:
+
+   ```bash
+   npm run db:import -- "Mirpur House Finance - 2025.csv" "Mirpur House Finance - 2026.csv" --write
+   ```
+
+Columns are matched by heading: `… Bill` columns become bill types, `… Rent` columns are matched to
+units by label, and each is followed by its `Status` column (Paid, Pending or Upcoming). The sheet's
+own **Total Individual** row is checked against the months, so a misread column stops the import
+instead of landing in the ledger.
+
+**Rent needs a tenancy.** The sheet does not record who the tenants were, so rent in a month with no
+tenancy covering it is reported and skipped. Either let those units on the units screen first, or
+add `--create-tenancies` to have the import create a placeholder tenant for each unbroken run of paid
+months (named like `F1(B) tenant from Jul 2025`), then rename them on the tenants screen.
+
+Running it again is safe: cells that already match are left alone. Where the app and the sheet
+disagree the sheet wins, and the dry run lists those cells first (`--verbose` shows every one). The
+import writes in one transaction and leaves a line per year in the audit log.
 
 ---
 
@@ -200,6 +238,7 @@ npm run test:watch
 npm run db:generate  # write a migration from a schema change
 npm run db:migrate   # apply migrations
 npm run db:seed      # load the example house (refuses to run twice)
+npm run db:import -- <tab>.csv …   # bring a year across from the spreadsheet (dry run without --write)
 ```
 
 ### Migrations

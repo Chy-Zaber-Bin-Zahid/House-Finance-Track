@@ -7,8 +7,20 @@ import { DocumentPanel } from "@/components/document-panel";
 import { useDocuments, useInvalidate, useMe } from "@/components/hooks";
 import { CheckIcon, ChevronLeftIcon } from "@/components/icons";
 import { ImageSlot } from "@/components/image-slot";
-import { ButtonLink, Card, Field, Label, Loading, Notice, Pill, TextArea, TextLink, UpcomingDot } from "@/components/ui";
-import { api, ApiError, type MonthRef, type StoredDocument } from "@/lib/api";
+import {
+  ButtonLink,
+  Card,
+  Field,
+  Label,
+  Loading,
+  Notice,
+  PendingRing,
+  Pill,
+  TextArea,
+  TextLink,
+  UpcomingDot,
+} from "@/components/ui";
+import { api, ApiError, type EntryStatus, type MonthRef, type StoredDocument } from "@/lib/api";
 import { HOUSE_CONFIG } from "@/lib/config";
 import { formatAmount, parseAmount } from "@/lib/format";
 import { MONTH_NAMES } from "@/lib/seed";
@@ -20,7 +32,7 @@ type Held = {
   start: MonthRef;
   end: MonthRef | null;
   collected: number;
-  entries: { year: number; month: number; amount: number; status: "paid" | "upcoming" }[];
+  entries: { year: number; month: number; amount: number; status: EntryStatus }[];
 };
 
 type HistoryResponse = {
@@ -214,6 +226,11 @@ export function TenantScreen({ tenantId }: { tenantId: number }) {
                               <Pill className="bg-brand-tint text-brand-deep">
                                 <CheckIcon />
                                 Paid
+                              </Pill>
+                            ) : entry.status === "pending" ? (
+                              <Pill className="bg-rose-tint text-rose-ink">
+                                <PendingRing className="size-[7px] border-[1.5px]" />
+                                Pending
                               </Pill>
                             ) : (
                               <Pill className="bg-amber-tint text-amber-ink">

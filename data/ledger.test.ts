@@ -104,6 +104,14 @@ describe("recording money", () => {
     expect(sheet.months[6].rent[unitId]).toMatchObject({ amount: 5500, status: "paid" });
   });
 
+  it("stores pending as its own status, the way the owner's sheet marks a bill that is in but unpaid", async () => {
+    const gas = await createBillType(database, "Gas");
+    await setBillAmount(database, gas.id, 2026, 11, { amount: 1080, status: "pending" });
+
+    const sheet = await yearSheet(database, 2026);
+    expect(sheet.months[10].bills[gas.id]).toEqual({ amount: 1080, status: "pending" });
+  });
+
   it("leaves the second of two writes standing, with no lock", async () => {
     const tenancy = await aTenancy();
     await Promise.all([

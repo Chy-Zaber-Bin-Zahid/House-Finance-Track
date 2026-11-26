@@ -10,7 +10,7 @@ import { YearSheet } from "@/components/year-sheet";
 import { HOUSE_CONFIG } from "@/lib/config";
 import { downloadCsv, sheetToCsv } from "@/lib/export";
 import { formatAmount } from "@/lib/format";
-import { upcomingCount } from "@/lib/sheet";
+import { unpaidCounts, unpaidSummary } from "@/lib/sheet";
 import { ApiError } from "@/lib/api";
 
 export function YearScreen() {
@@ -44,18 +44,14 @@ export function YearScreen() {
   }
 
   const { sheet, totals, years, currentYear } = data;
-  const left = upcomingCount(sheet);
+  const left = unpaidCounts(sheet);
   const offered = [...new Set([currentYear, ...years, year])].sort((a, b) => b - a);
 
   return (
     <section aria-label="The year">
       <PageHeading
         title={`Bills and rent, ${year}`}
-        subtitle={`You kept ${formatAmount(totals.kept, currency)} this year. ${
-          left === 0
-            ? "Everything is marked paid."
-            : `${left} ${left === 1 ? "cell is" : "cells are"} still upcoming.`
-        }`}
+        subtitle={`You kept ${formatAmount(totals.kept, currency)} this year. ${unpaidSummary(left)}`}
         actions={
           <>
             <label className="sr-only" htmlFor="year-picker">
@@ -63,7 +59,8 @@ export function YearScreen() {
             </label>
             <Select
               id="year-picker"
-              className="w-auto shrink-0"
+              fit
+              className="shrink-0"
               value={year}
               onChange={(e) => setYear(Number(e.target.value))}
             >

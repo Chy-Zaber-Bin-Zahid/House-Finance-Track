@@ -123,7 +123,9 @@ export function AuditScreen() {
                     </td>
                     <td className={cn(td, "text-[13px]")}>
                       {event.actorEmail}
-                      {event.stillAnAccount ? null : (
+                      {event.byScript ? (
+                        <Pill className="ml-1.5 bg-chip text-slate">script</Pill>
+                      ) : event.stillAnAccount ? null : (
                         <Pill className="ml-1.5 bg-chip text-slate">gone</Pill>
                       )}
                     </td>

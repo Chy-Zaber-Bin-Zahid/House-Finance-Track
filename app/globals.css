@@ -29,6 +29,11 @@
   --color-amber: #e0a02a;
   --color-amber-tint: #fbf1de;
   --color-amber-ink: #8a6210;
+  /* Pending — billed and owed now. Warmer than upcoming because it is the one
+   * that wants acting on; drawn as a ring so it never relies on colour alone. */
+  --color-rose: #d4483b;
+  --color-rose-tint: #fbe8e6;
+  --color-rose-ink: #9e3127;
 
   /* Surfaces */
   --color-canvas: #ffffff;
@@ -92,6 +97,157 @@
 
   ::-webkit-scrollbar-track {
     background: transparent;
+  }
+}
+
+/*
+ * Dropdowns.
+ *
+ * Every browser gets the app's own arrow in place of the system one. Browsers
+ * that can style the opened list (`appearance: base-select`: Chrome and Edge)
+ * also get a list that matches the app — rounded, shadowed, with the chosen
+ * option ticked in green. Everywhere else the list stays the platform's own,
+ * which on a phone is the native picker people already know.
+ */
+@layer components {
+  .ui-select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 6.25 8 9.75l3.5-3.5' fill='none' stroke='%235f666d' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 11px center;
+    background-size: 15px 15px;
+    padding-right: 34px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    /* An inline-block sits on the text baseline and leaves a descender gap
+     * under it, which lifted dropdowns 7px above the fields beside them. */
+    vertical-align: top;
+  }
+
+  @supports (appearance: base-select) {
+    .ui-select,
+    .ui-select::picker(select) {
+      appearance: base-select;
+    }
+
+    /*
+     * The arrow is pinned to the right edge on a short fade of the field's own
+     * background. A long choice ("B1 — B1 tenant from Jul 2025 (Jul 2025 –
+     * now)") fades out under it instead of pushing the arrow out of the box:
+     * in this mode the chosen text sits in the browser's own inner box, which
+     * ignores padding and text-overflow.
+     */
+    .ui-select {
+      --ui-select-bg: #fff;
+      display: inline-block;
+      position: relative;
+      overflow: hidden;
+      background-image: none;
+    }
+
+    .ui-select:disabled {
+      --ui-select-bg: var(--color-surface);
+    }
+
+    .ui-select::picker-icon {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      /* Exactly the right padding: text that fits never reaches it. */
+      width: 34px;
+      height: auto;
+      margin: 0;
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 6.25 8 9.75l3.5-3.5' fill='none' stroke='%235f666d' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+          right 11px center / 15px 15px no-repeat,
+        linear-gradient(to right, transparent, var(--ui-select-bg) 7px);
+    }
+
+    .ui-select:open {
+      border-color: var(--color-brand);
+      box-shadow: 0 0 0 3px rgb(23 131 92 / 0.14);
+    }
+
+    /* Open, the arrow points up at the list it opened. */
+    .ui-select:open::picker-icon {
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 9.75 8 6.25l3.5 3.5' fill='none' stroke='%23116d4c' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+          right 11px center / 15px 15px no-repeat,
+        linear-gradient(to right, transparent, var(--ui-select-bg) 7px);
+    }
+
+    .ui-select::picker(select) {
+      min-width: anchor-size(width);
+      max-height: min(340px, 60dvh);
+      margin-block: 6px;
+      padding: 5px;
+      border: 1px solid var(--color-line-12);
+      border-radius: 12px;
+      background: var(--color-canvas);
+      box-shadow:
+        0 14px 34px rgb(16 24 40 / 0.13),
+        0 2px 6px rgb(16 24 40 / 0.06);
+      opacity: 1;
+      translate: 0 0;
+      transition:
+        opacity 0.14s ease,
+        translate 0.14s ease,
+        display 0.14s allow-discrete,
+        overlay 0.14s allow-discrete;
+    }
+
+    .ui-select:not(:open)::picker(select) {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+
+    @starting-style {
+      .ui-select:open::picker(select) {
+        opacity: 0;
+        translate: 0 -4px;
+      }
+    }
+
+    .ui-select option {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      color: var(--color-ink);
+      font-size: 14px;
+      font-weight: 400;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .ui-select option:hover,
+    .ui-select option:focus-visible {
+      background: var(--color-surface-hover);
+      outline: none;
+    }
+
+    .ui-select option:checked {
+      background: var(--color-brand-tint);
+      color: var(--color-brand-deep);
+      font-weight: 600;
+    }
+
+    /* The tick sits at the end of the row, in the brand green. */
+    .ui-select option::checkmark {
+      order: 1;
+      margin-left: auto;
+      color: var(--color-brand);
+      font-weight: 700;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-select::picker(select) {
+      transition: none;
+    }
   }
 }
 

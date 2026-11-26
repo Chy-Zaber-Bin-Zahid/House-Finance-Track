@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { testDb, acquireSuiteLock, releaseSuiteLock, truncateAll } from "@/test/db";
 import type { Database } from "@/db/client";
-import { accounts } from "@/db/schema";
+import { accounts, auditEvents } from "@/db/schema";
 import { AccessDenied } from "./errors";
 import { readAuditLog, record } from "./audit";
 import type { Actor } from "./session";
@@ -91,6 +91,21 @@ describe("the audit log", () => {
     /* The email is the record; the foreign key is only the live link. */
     expect(event.actorEmail).toBe("admin@example.com");
     expect(event.stillAnAccount).toBe(false);
+    expect(event.byScript).toBe(false);
+  });
+
+  it("tells the sheet import apart from a person whose account was removed", async () => {
+    const owner = await anAccount("owner@example.com", "owner");
+    await db.insert(auditEvents).values({
+      accountId: null,
+      actorEmail: "sheet import",
+      action: "sheet.imported",
+      subject: "2025 from the spreadsheet",
+    });
+
+    const [event] = (await readAuditLog(database, owner)).events;
+    expect(event.label).toBe("Imported from the spreadsheet");
+    expect(event.byScript).toBe(true);
   });
 
   it("never lets a failed write take the change down with it", async () => {

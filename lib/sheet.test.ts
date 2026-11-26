@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { Sheet } from "@/lib/api";
 import { sheetToCsv } from "@/lib/export";
-import { billTypeTotal, chartBars, monthBillTotal, monthRentTotal, showsTick, unitTotal, upcomingCount } from "@/lib/sheet";
+import {
+  billTypeTotal,
+  chartBars,
+  monthBillTotal,
+  monthRentTotal,
+  showsTick,
+  unitTotal,
+  unpaidCounts,
+  unpaidSummary,
+} from "@/lib/sheet";
 
 const water = { id: 1, name: "Water", active: true };
 const gas = { id: 2, name: "Gas", active: true };
@@ -42,7 +51,24 @@ describe("row and column totals", () => {
   });
 
   it("counts what is still upcoming", () => {
-    expect(upcomingCount(sheet)).toBe(12 + 6);
+    expect(unpaidCounts(sheet)).toEqual({ pending: 0, upcoming: 12 + 6 });
+  });
+
+  it("keeps a pending cell apart from an upcoming one", () => {
+    const owed: Sheet = {
+      ...sheet,
+      months: sheet.months.map((row, i) =>
+        i === 10 ? { ...row, bills: { ...row.bills, [gas.id]: { amount: 1080, status: "pending" as const } } } : row,
+      ),
+    };
+    expect(unpaidCounts(owed)).toEqual({ pending: 1, upcoming: 12 + 6 });
+  });
+
+  it("says what is left in one sentence", () => {
+    expect(unpaidSummary({ pending: 0, upcoming: 0 })).toBe("Everything is marked paid.");
+    expect(unpaidSummary({ pending: 0, upcoming: 1 })).toBe("1 cell is still upcoming.");
+    expect(unpaidSummary({ pending: 2, upcoming: 0 })).toBe("2 cells are pending.");
+    expect(unpaidSummary({ pending: 1, upcoming: 20 })).toBe("1 cell is pending and 20 are still upcoming.");
   });
 
   it("ticks a paid non-zero cell only", () => {

@@ -27,7 +27,11 @@ export const daterange = customType<{ data: string; driverData: string }>({
 
 export const accountStatus = pgEnum("account_status", ["awaiting", "approved", "rejected"]);
 export const accountRole = pgEnum("account_role", ["owner", "super_admin", "viewer"]);
-export const entryStatus = pgEnum("entry_status", ["paid", "upcoming"]);
+/*
+ * `pending` is appended rather than placed between the two: Postgres can add an
+ * enum value at the end in place, and nothing sorts on this column.
+ */
+export const entryStatus = pgEnum("entry_status", ["paid", "upcoming", "pending"]);
 export const documentKind = pgEnum("document_kind", ["photo", "document"]);
 
 export const accounts = pgTable("accounts", {

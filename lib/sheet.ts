@@ -22,14 +22,25 @@ export function unitTotal(sheet: Sheet, unitId: number): number {
   return sheet.months.reduce((total, row) => total + (row.rent[unitId]?.amount ?? 0), 0);
 }
 
-export function upcomingCount(sheet: Sheet): number {
-  return sheet.months.reduce(
-    (total, row) =>
-      total +
-      Object.values(row.bills).filter((c) => c.status === "upcoming").length +
-      Object.values(row.rent).filter((c) => c.status === "upcoming").length,
-    0,
-  );
+/** How many cells are not yet paid, kept apart by why: owed now, or not due yet. */
+export function unpaidCounts(sheet: Sheet): { pending: number; upcoming: number } {
+  const counts = { pending: 0, upcoming: 0 };
+  for (const row of sheet.months) {
+    for (const cell of [...Object.values(row.bills), ...Object.values(row.rent)]) {
+      if (cell.status === "pending") counts.pending += 1;
+      if (cell.status === "upcoming") counts.upcoming += 1;
+    }
+  }
+  return counts;
+}
+
+/** The year heading's second sentence, e.g. "1 cell is pending and 20 are still upcoming." */
+export function unpaidSummary({ pending, upcoming }: { pending: number; upcoming: number }): string {
+  if (pending === 0 && upcoming === 0) return "Everything is marked paid.";
+  const cells = (n: number) => `${n} ${n === 1 ? "cell is" : "cells are"}`;
+  if (pending === 0) return `${cells(upcoming)} still upcoming.`;
+  if (upcoming === 0) return `${cells(pending)} pending.`;
+  return `${cells(pending)} pending and ${upcoming} ${upcoming === 1 ? "is" : "are"} still upcoming.`;
 }
 
 export type ChartBar = {

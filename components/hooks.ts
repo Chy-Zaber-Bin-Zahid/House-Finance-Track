@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
   type AuditPage,
+  type EntryStatus,
   type Role,
   type SheetResponse,
   type StoredDocument,
@@ -80,7 +81,7 @@ export function useSetEntry() {
       year: number;
       month: number;
       amount?: number;
-      status?: "paid" | "upcoming";
+      status?: EntryStatus;
     }) => api("/api/entries", { method: "POST", body: JSON.stringify(body) }),
     onSuccess: () => invalidate("sheet", "month"),
   });

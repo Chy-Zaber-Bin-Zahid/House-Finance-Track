@@ -137,6 +137,20 @@ describe("serving", () => {
     expect(headers.get("Content-Disposition")).toContain("attachment");
   });
 
+  it("hands a Word agreement back as a download under its own name", async () => {
+    const tenant = await aTenant();
+    const doc = await saveDocument(database, tenant.id, {
+      name: "Rent agreement.docx",
+      contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      bytes: bytes("PK\u0003\u0004"),
+    });
+
+    const { headers } = await openDocument(database, doc.id);
+    expect(headers.get("Content-Type")).toBe("application/octet-stream");
+    expect(headers.get("Content-Disposition")).toContain("attachment");
+    expect(headers.get("Content-Disposition")).toContain("Rent agreement.docx");
+  });
+
   it("returns the bytes that were stored", async () => {
     const tenant = await aTenant();
     const doc = await saveDocument(database, tenant.id, {
