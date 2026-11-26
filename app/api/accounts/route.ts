@@ -8,7 +8,7 @@ import { db } from "@/db/client";
 /** Open to anyone: this is how a family member asks for access. */
 export async function POST(request: Request) {
   try {
-    if (!consumePerCaller("register", addressOf(request), REGISTER_PER_ADDRESS)) {
+    if (!(await consumePerCaller(db, "register", addressOf(request), REGISTER_PER_ADDRESS))) {
       return Response.json({ error: "Too many attempts. Try again later." }, { status: 429 });
     }
 

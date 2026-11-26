@@ -44,20 +44,139 @@ export async function photoFor(db: Database, tenantId: number): Promise<StoredDo
   return row ?? null;
 }
 
+export type DocumentKind = "photo" | "document";
+
+/** An upload the app will not record: wrong tenant, never arrived, empty. */
+export class InvalidUpload extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidUpload";
+  }
+}
+
+/** How long a browser has to start an upload once it has been told where to send it. */
+const UPLOAD_URL_SECONDS = 5 * 60;
+
+const newObjectKey = (tenantId: number, kind: DocumentKind) => `tenants/${tenantId}/${kind}/${randomUUID()}`;
+
+/** The browser's claim about a file's type, kept only if it looks like one. */
+function cleanContentType(contentType: string): string {
+  const type = contentType.trim().toLowerCase();
+  return type.length <= 255 && /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(type)
+    ? type
+    : "application/octet-stream";
+}
+
+async function requireTenant(db: Database, tenantId: number): Promise<void> {
+  const [tenant] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  if (!tenant) throw new NotFound("No such tenant.");
+}
+
+/** An upload that passes through the app: local development, and any store without presigned URLs. */
 export async function saveDocument(
   db: Database,
   tenantId: number,
   file: { name: string; contentType: string; bytes: Uint8Array },
-  kind: "photo" | "document" = "document",
+  kind: DocumentKind = "document",
 ): Promise<StoredDocument> {
   if (file.bytes.byteLength > MAX_UPLOAD_BYTES) throw new UploadTooLarge();
+  await requireTenant(db, tenantId);
 
-  const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
-  if (!tenant) throw new NotFound("No such tenant.");
-
-  const objectKey = `tenants/${tenantId}/${kind}/${randomUUID()}`;
+  const objectKey = newObjectKey(tenantId, kind);
   await objectStore().put(objectKey, file.bytes, file.contentType);
 
+  return recordDocument(db, tenantId, kind, {
+    objectKey,
+    name: file.name,
+    contentType: file.contentType,
+    size: file.bytes.byteLength,
+  });
+}
+
+export type UploadTicket =
+  | { mode: "direct"; key: string; url: string; contentType: string }
+  | { mode: "server" };
+
+/**
+ * Step one of an upload that goes straight from the browser to storage.
+ *
+ * On Vercel a function refuses a request body over 4.5 MB, and a phone photo
+ * of an ID card can be more than that, so the bytes cannot pass through the
+ * app. The app checks who is asking and what they are sending, then hands out
+ * a URL that accepts one PUT, of that type, to a key it chose, for five
+ * minutes. A store that cannot do this answers "server", and the browser
+ * posts the file to the app as before.
+ */
+export async function prepareUpload(
+  db: Database,
+  tenantId: number,
+  file: { name: string; contentType: string; size: number },
+  kind: DocumentKind,
+): Promise<UploadTicket> {
+  if (!Number.isFinite(file.size) || file.size <= 0) throw new InvalidUpload("That file is empty.");
+  if (file.size > MAX_UPLOAD_BYTES) throw new UploadTooLarge();
+  await requireTenant(db, tenantId);
+
+  const store = objectStore();
+  if (!store.presignPut) return { mode: "server" };
+
+  const key = newObjectKey(tenantId, kind);
+  const contentType = cleanContentType(file.contentType);
+  return { mode: "direct", key, url: store.presignPut(key, contentType, UPLOAD_URL_SECONDS), contentType };
+}
+
+/**
+ * Step two: the browser says the bytes are in. Nothing it claims is taken on
+ * trust. The key must be one this tenant's uploads are issued under, and the
+ * size and type recorded are what storage reports holding, not what the
+ * browser said it would send.
+ *
+ * A browser that uploads and never comes back leaves an object no row points
+ * at. That costs a few megabytes of storage, and nothing can reach it.
+ */
+export async function completeUpload(
+  db: Database,
+  tenantId: number,
+  upload: { key: string; name: string },
+  kind: DocumentKind,
+): Promise<StoredDocument> {
+  const issued = new RegExp(`^tenants/${tenantId}/${kind}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`);
+  if (!issued.test(upload.key)) throw new InvalidUpload("That upload does not belong to this tenant.");
+
+  const stored = await objectStore().head(upload.key);
+  if (!stored) throw new InvalidUpload("The file did not reach storage. Try uploading it again.");
+
+  const discard = () =>
+    objectStore()
+      .delete(upload.key)
+      .catch(() => console.error("Object left in storage after a refused upload", { key: upload.key }));
+
+  if (stored.size > MAX_UPLOAD_BYTES) {
+    await discard();
+    throw new UploadTooLarge();
+  }
+  try {
+    await requireTenant(db, tenantId);
+  } catch (error) {
+    await discard();
+    throw error;
+  }
+
+  return recordDocument(db, tenantId, kind, {
+    objectKey: upload.key,
+    name: upload.name,
+    contentType: stored.contentType,
+    size: stored.size,
+  });
+}
+
+/** The row for bytes already in storage, by whichever route they arrived. */
+async function recordDocument(
+  db: Database,
+  tenantId: number,
+  kind: DocumentKind,
+  file: { objectKey: string; name: string; contentType: string; size: number },
+): Promise<StoredDocument> {
   let row: StoredDocument;
   try {
     [row] = await db
@@ -65,11 +184,11 @@ export async function saveDocument(
       .values({
         tenantId,
         kind,
-        objectKey,
+        objectKey: file.objectKey,
         /* Bounded so a hostile name cannot make its own row unservable. */
         name: file.name.slice(0, 255),
         contentType: file.contentType,
-        size: file.bytes.byteLength,
+        size: file.size,
       })
       .returning();
   } catch (error) {
@@ -78,8 +197,8 @@ export async function saveDocument(
      * forever with no row referencing them and nothing recording the leak.
      */
     await objectStore()
-      .delete(objectKey)
-      .catch(() => console.error("Orphaned object left in storage", { objectKey }));
+      .delete(file.objectKey)
+      .catch(() => console.error("Orphaned object left in storage", { objectKey: file.objectKey }));
     throw error;
   }
 

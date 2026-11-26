@@ -15,6 +15,7 @@ export function testDb() {
 
 const TABLES = [
   "audit_events",
+  "rate_limits",
   "rent_entries",
   "bill_entries",
   "tenancies",

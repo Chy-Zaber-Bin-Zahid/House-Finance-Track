@@ -43,7 +43,7 @@ want a record of who changed what. Everything lives on your own server and your 
 - **Docker** — for the Postgres 17 container in `docker-compose.yml`. Any Postgres 17 will do if
   you would rather run your own; it needs the `btree_gist` extension, which the first migration
   creates.
-- **A Cloudflare R2 bucket** (or any S3-compatible store) if you want uploaded files to survive
+- **A Cloudflare R2 bucket** if you want uploaded files to survive
   a restart. You can run without one while you are trying it out — see
   [Files and storage](#files-and-storage).
 
@@ -125,7 +125,8 @@ apart from the example.
 
 | Variable | Required | What it is |
 | --- | --- | --- |
-| `DATABASE_URL` | yes | Postgres connection string. There is no fallback: a migration pointed at a default nobody chose is worse than one that refuses to run. |
+| `DATABASE_URL` | yes | Postgres connection string — on Neon, the **pooled** one. There is no fallback: a migration pointed at a default nobody chose is worse than one that refuses to run. |
+| `DATABASE_URL_UNPOOLED` | on Neon | The **direct** connection string. Migrations use it in preference to `DATABASE_URL`, because schema changes do not belong behind a pooler. |
 | `DB_PORT` | no | Port the compose service publishes on. Defaults to `5437`, so it does not collide with a Postgres you already run. Keep `DATABASE_URL` in step with it. |
 | `OWNER_EMAIL` | yes | The owner account, created once on first boot. |
 | `OWNER_PASSWORD` | yes | Read only on that first boot. Changing it here afterwards does nothing — change the password in the app. |
@@ -134,7 +135,7 @@ apart from the example.
 | `R2_SECRET_ACCESS_KEY` | for files | " |
 | `R2_BUCKET` | for files | Use a separate bucket per environment, so a leaked development credential cannot reach real files. |
 | `ALLOW_MEMORY_FILES` | no | Set to `true` to run `next start` without R2 and accept that uploads are lost on restart. |
-| `TRUSTED_PROXY_HOPS` | in production | How many proxies sit in front of the app. It decides how far into `X-Forwarded-For` the rate limiter looks. Left unset the header is ignored entirely, callers cannot be told apart, and the per-caller limits do not run — see [Rate limiting](#rate-limiting). |
+| `TRUSTED_PROXY_HOPS` | in production | How many proxies sit in front of the app. It decides how far into `X-Forwarded-For` the rate limiter looks. Left unset the header is ignored entirely, callers cannot be told apart, and the per-caller limits do not run — see [Rate limiting](#rate-limiting). **On Vercel: `1`.** |
 
 ---
 
@@ -180,7 +181,8 @@ Two rules worth knowing:
 
 ## Rate limiting
 
-Four things are limited, in memory, per process:
+Four things are limited. The counters are rows in Postgres, so every instance of the app shares
+them — which matters on Vercel, where each request can land on a different short-lived instance:
 
 | Guarded | Limit | Keyed on |
 | --- | --- | --- |
@@ -203,16 +205,24 @@ allowance and lock everyone out of sign-in, which is the failure a rate limit is
 supposed to prevent. The per-email limit still runs either way, and it is the
 one that actually protects an account.
 
-The counters live in process memory, so a restart clears them and a second
-instance would keep its own.
+On Vercel set `TRUSTED_PROXY_HOPS=1`: Vercel writes `X-Forwarded-For` itself and discards whatever
+the visitor sent, so the last entry is the visitor's real address.
+
+Expired counters are swept now and then, and on every server start.
 
 ---
 
 ## Files and storage
 
 Uploaded photos and documents are stored in R2 and served **only** through the app, which
-re-checks the session on every read. A bucket URL is never handed to a browser, because a link
-handed out would outlive the access of the account that fetched it.
+re-checks the session on every read. A bucket URL for *reading* is never handed to a browser,
+because a link handed out would outlive the access of the account that fetched it.
+
+Uploads are the one exception, and only one way round: the app hands the browser a URL that accepts
+a single upload of the declared type to a key the app chose, valid for five minutes, then checks the
+file arrived and is within 10 MB before recording it. That keeps files clear of Vercel's 4.5 MB
+limit on a function's request body. It needs the bucket's CORS rule — see
+[Deploying](#2-files-cloudflare-r2).
 
 Deleting a tenant, deleting a file, or replacing a photo all remove the object from the bucket
 as well as the row, so storage does not fill with files nothing references.
@@ -291,12 +301,75 @@ The product speaks in months; the extra resolution exists only to let Postgres c
 
 ## Deploying
 
-1. Provision Postgres 17 and run `npm run db:migrate` against it.
-2. Set every variable in the table above, including real R2 credentials.
-3. `npm run build && npm start`.
+The app runs anywhere Next.js does. These are the steps for **Vercel with Neon**, which is how it
+is hosted; for a plain server, provision Postgres 17, set the variables above, run
+`npm run db:migrate`, then `npm run build && npm start`.
 
-The owner account is created on the first boot that finds none. Set `OWNER_PASSWORD` to
-something real before that first boot, and change it in the app afterwards.
+### 1. Database: Neon
+
+1. Create a Neon project on **Postgres 17**, region **AWS Asia Pacific (Singapore)** — the closest
+   to Bangladesh. (Or add Neon from the Vercel Marketplace, which creates the project and sets the
+   variables below for you.)
+2. Neon gives two connection strings. The **pooled** one (its host has `-pooler` in it) is the
+   app's `DATABASE_URL`. The **direct** one is `DATABASE_URL_UNPOOLED`, for migrations.
+   Paste them as Neon shows them — the app removes the `channel_binding` setting postgres.js does
+   not understand, and turns prepared statements off behind the pooler.
+3. Create the tables from your own machine:
+
+   ```bash
+   DATABASE_URL_UNPOOLED="postgresql://…neon.tech/neondb?sslmode=require" npm run db:migrate
+   ```
+
+   `btree_gist`, which the first migration enables, is available on Neon.
+4. Optionally bring the spreadsheet across (see [Importing the spreadsheet](#importing-the-spreadsheet)):
+
+   ```bash
+   DATABASE_URL="<the direct string>" npm run db:import -- "…2025.csv" "…2026.csv" --create-tenancies --write
+   ```
+
+Neon's free plan pauses the database when it is idle, so the first visit after a quiet spell takes a
+second or two longer.
+
+### 2. Files: Cloudflare R2
+
+1. Create a bucket, and an API token with **Object Read & Write** on that bucket only.
+2. Give the bucket a **CORS policy** so browsers can upload to it directly. Uploads go straight from
+   the browser to R2 — a Vercel function refuses request bodies over 4.5 MB, and a phone photo of an
+   ID card can be bigger. In the bucket's Settings → CORS policy:
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://your-app.vercel.app", "http://localhost:3000"],
+       "AllowedMethods": ["PUT"],
+       "AllowedHeaders": ["content-type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+   Use your real production address. Without this rule, uploads fail with "Could not reach file
+   storage".
+
+The app hands the browser a URL that accepts one upload, of the declared type, to a key the app
+chose, for five minutes — then checks the file actually arrived and is within 10 MB before recording
+it. Files are still only ever *read* through the app, behind the sign-in check.
+
+### 3. Hosting: Vercel
+
+1. Import the repository. Functions run in Singapore (`sin1`), set in `vercel.json`, next to the
+   database.
+2. Set the environment variables: `DATABASE_URL` and `DATABASE_URL_UNPOOLED` (already there if you
+   used the Neon integration), `OWNER_EMAIL`, `OWNER_PASSWORD`, the four `R2_*` values, and
+   `TRUSTED_PROXY_HOPS=1`. Do not set `ALLOW_MEMORY_FILES` — on Vercel files kept in memory vanish
+   between requests.
+3. Deploy, sign in as the owner, and change the password in the app.
+
+The owner account is created on the first start that finds none. Set `OWNER_PASSWORD` to something
+real before that first deploy; changing it in Vercel afterwards does nothing.
+
+When a release adds a migration, run `npm run db:migrate` against Neon (step 1.3) before or as it
+deploys.
 
 ---
 

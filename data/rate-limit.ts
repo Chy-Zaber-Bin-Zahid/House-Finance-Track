@@ -1,23 +1,17 @@
-/**
- * A fixed-window limiter held in memory. The app runs as one instance, so a
- * shared store would be ceremony; a restart clears the counters, which is
- * acceptable for a household of four and stated rather than discovered.
- */
-type Window = { count: number; resetAt: number };
-
-const windows = new Map<string, Window>();
+import { eq, lte, sql } from "drizzle-orm";
+import type { Database } from "@/db/client";
+import { rateLimits } from "@/db/schema";
 
 /**
- * A backstop, not a policy. Keys embed caller-supplied values, so without a
- * bound the limiter's own state is the memory leak.
+ * A fixed-window limiter kept in Postgres.
+ *
+ * It used to live in process memory, which was right for one long-running
+ * server. On Vercel a request can land on any of several short-lived
+ * instances, each of which would have started its own count from zero — five
+ * attempts per instance is no limit at all. One row per key, updated in a
+ * single statement, so two instances counting the same key at once cannot both
+ * see a fresh window.
  */
-const MAX_WINDOWS = 10_000;
-
-function prune(now: number): void {
-  for (const [key, window] of windows) {
-    if (window.resetAt <= now) windows.delete(key);
-  }
-}
 
 export type Limit = { max: number; windowMs: number };
 
@@ -26,19 +20,33 @@ export const SIGN_IN_PER_ADDRESS: Limit = { max: 20, windowMs: 15 * 60 * 1000 };
 export const REGISTER_PER_ADDRESS: Limit = { max: 5, windowMs: 60 * 60 * 1000 };
 export const PASSWORD_CHANGE_PER_ACCOUNT: Limit = { max: 5, windowMs: 15 * 60 * 1000 };
 
+/**
+ * Keys embed caller-supplied text, so expired rows are swept now and then
+ * rather than left to accumulate. Occasional rather than every call: the sweep
+ * is a write, and sign-in should not pay for it each time.
+ */
+const SWEEP_CHANCE = 0.02;
+
 /** Returns false when the caller has run out of attempts in the current window. */
-export function consume(key: string, limit: Limit, now = Date.now()): boolean {
-  const existing = windows.get(key);
-  if (!existing || existing.resetAt <= now) {
-    if (windows.size >= MAX_WINDOWS) prune(now);
-    /* Still full of live windows: refuse rather than grow without bound. */
-    if (windows.size >= MAX_WINDOWS) return false;
-    windows.set(key, { count: 1, resetAt: now + limit.windowMs });
-    return true;
-  }
-  if (existing.count >= limit.max) return false;
-  existing.count += 1;
-  return true;
+export async function consume(db: Database, key: string, limit: Limit): Promise<boolean> {
+  const seconds = limit.windowMs / 1000;
+  const freshWindow = sql`now() + make_interval(secs => ${seconds}::double precision)`;
+  const expired = sql`${rateLimits.resetAt} <= now()`;
+
+  const [row] = await db
+    .insert(rateLimits)
+    .values({ key, count: 1, resetAt: freshWindow })
+    .onConflictDoUpdate({
+      target: rateLimits.key,
+      set: {
+        count: sql`case when ${expired} then 1 else ${rateLimits.count} + 1 end`,
+        resetAt: sql`case when ${expired} then ${freshWindow} else ${rateLimits.resetAt} end`,
+      },
+    })
+    .returning({ count: rateLimits.count });
+
+  if (Math.random() < SWEEP_CHANCE) await sweepExpired(db);
+  return row.count <= limit.max;
 }
 
 /**
@@ -51,32 +59,32 @@ export function consume(key: string, limit: Limit, now = Date.now()): boolean {
  * sits in front of the app. A limit that cannot tell callers apart must not
  * punish one for another's behaviour.
  */
-export function consumePerCaller(
+export async function consumePerCaller(
+  db: Database,
   prefix: string,
   address: string | null,
   limit: Limit,
-  now = Date.now(),
-): boolean {
+): Promise<boolean> {
   if (address === null) return true;
-  return consume(`${prefix}:${address}`, limit, now);
+  return consume(db, `${prefix}:${address}`, limit);
 }
 
 /** Undoes a `consumePerCaller`, for a caller that turned out to be legitimate. */
-export function resetPerCaller(prefix: string, address: string | null): void {
-  if (address !== null) reset(`${prefix}:${address}`);
+export async function resetPerCaller(db: Database, prefix: string, address: string | null): Promise<void> {
+  if (address !== null) await reset(db, `${prefix}:${address}`);
 }
 
 /** Called after a success, so a legitimate sign-in clears the failure count. */
-export function reset(key: string): void {
-  windows.delete(key);
+export async function reset(db: Database, key: string): Promise<void> {
+  await db.delete(rateLimits).where(eq(rateLimits.key, key));
 }
 
-/** How many windows are held, so a test can prove the bound. */
-export function windowCount(): number {
-  return windows.size;
+/** Drops windows that have ended. Also run once per server start. */
+export async function sweepExpired(db: Database): Promise<void> {
+  await db.delete(rateLimits).where(lte(rateLimits.resetAt, sql`now()`));
 }
 
 /** Test seam only. */
-export function clearAllWindows(): void {
-  windows.clear();
+export async function clearAllWindows(db: Database): Promise<void> {
+  await db.delete(rateLimits);
 }

@@ -15,6 +15,10 @@ export async function register(): Promise<void> {
   const { purgeExpiredSessions } = await import("@/data/session");
   await purgeExpiredSessions(db);
 
+  /* Same for attempt counters whose window has ended. */
+  const { sweepExpired } = await import("@/data/rate-limit");
+  await sweepExpired(db);
+
   /*
    * Say so rather than let it be discovered. Without a declared proxy depth the
    * app cannot tell one caller from another, so the per-caller limits on

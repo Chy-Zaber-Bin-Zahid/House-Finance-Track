@@ -1,7 +1,7 @@
 import { record, tenantName } from "@/data/audit";
 import { requireApproved, requireEditor } from "@/data/guard";
 import { currentActor, toResponse } from "@/data/http";
-import { listDocuments, MAX_UPLOAD_BYTES, saveDocument } from "@/data/files";
+import { completeUpload, listDocuments, MAX_UPLOAD_BYTES, saveDocument } from "@/data/files";
 import { db } from "@/db/client";
 
 export async function GET(request: Request) {
@@ -17,32 +17,56 @@ export async function GET(request: Request) {
   }
 }
 
+/**
+ * Records an uploaded file, by either route:
+ *
+ * - JSON `{ tenantId, kind, key, name }` — the browser has already sent the
+ *   bytes straight to storage with a URL from /api/files/uploads, and the app
+ *   checks they arrived before recording them;
+ * - multipart, with the file itself — for a store with no presigned URLs, such
+ *   as the in-memory one used in development.
+ */
 export async function POST(request: Request) {
   try {
     const actor = requireEditor(await currentActor());
 
-    const form = await request.formData();
-    const file = form.get("file");
-    const tenantId = Number(form.get("tenantId"));
-    const kind = form.get("kind") === "photo" ? "photo" : "document";
+    let document;
+    let tenantId: number;
+    let kind: "photo" | "document";
 
-    if (!(file instanceof File)) return Response.json({ error: "No file was sent." }, { status: 400 });
-    if (!Number.isInteger(tenantId)) return Response.json({ error: "Which tenant?" }, { status: 400 });
-    if (file.size > MAX_UPLOAD_BYTES) {
-      return Response.json({ error: "That file is larger than 10 MB." }, { status: 413 });
+    if (request.headers.get("content-type")?.startsWith("application/json")) {
+      const body = (await request.json()) as { tenantId?: unknown; kind?: unknown; key?: unknown; name?: unknown };
+      tenantId = Number(body.tenantId);
+      kind = body.kind === "photo" ? "photo" : "document";
+      if (!Number.isInteger(tenantId)) return Response.json({ error: "Which tenant?" }, { status: 400 });
+      if (typeof body.key !== "string" || typeof body.name !== "string") {
+        return Response.json({ error: "Which upload?" }, { status: 400 });
+      }
+      document = await completeUpload(db, tenantId, { key: body.key, name: body.name }, kind);
+    } else {
+      const form = await request.formData();
+      const file = form.get("file");
+      tenantId = Number(form.get("tenantId"));
+      kind = form.get("kind") === "photo" ? "photo" : "document";
+
+      if (!(file instanceof File)) return Response.json({ error: "No file was sent." }, { status: 400 });
+      if (!Number.isInteger(tenantId)) return Response.json({ error: "Which tenant?" }, { status: 400 });
+      if (file.size > MAX_UPLOAD_BYTES) {
+        return Response.json({ error: "That file is larger than 10 MB." }, { status: 413 });
+      }
+
+      document = await saveDocument(
+        db,
+        tenantId,
+        {
+          name: file.name,
+          /* The browser's claim about type is not trusted for rendering; openDocument decides. */
+          contentType: file.type || "application/octet-stream",
+          bytes: new Uint8Array(await file.arrayBuffer()),
+        },
+        kind,
+      );
     }
-
-    const document = await saveDocument(
-      db,
-      tenantId,
-      {
-        name: file.name,
-        /* The browser's claim about type is not trusted for rendering; openDocument decides. */
-        contentType: file.type || "application/octet-stream",
-        bytes: new Uint8Array(await file.arrayBuffer()),
-      },
-      kind,
-    );
 
     await record(
       db,

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useInvalidate } from "@/components/hooks";
 import { DocFileIcon, ImageFileIcon, UploadIcon } from "@/components/icons";
 import { Button, Card, Notice } from "@/components/ui";
+import { uploadFile } from "@/components/upload";
 import { api, ApiError, type StoredDocument } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { countLabel, formatBytes } from "@/lib/format";
@@ -31,11 +32,7 @@ export function DocumentPanel({
     let done = 0;
     try {
       for (const file of chosen) {
-        const form = new FormData();
-        form.set("file", file);
-        form.set("tenantId", String(tenantId));
-        form.set("kind", "document");
-        await api("/api/files", { method: "POST", body: form });
+        await uploadFile(file, tenantId, "document");
         done += 1;
         /* Reflect each file as it lands. Invalidating only after the whole
          * batch hid the ones that succeeded when a later file failed, and left

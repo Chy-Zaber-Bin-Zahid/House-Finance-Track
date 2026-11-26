@@ -1,4 +1,5 @@
 import { defineConfig } from "drizzle-kit";
+import { migrationUrl } from "./db/url";
 
 /*
  * Use `db:generate` + `db:migrate`, never `drizzle-kit push`.
@@ -15,8 +16,12 @@ export default defineConfig({
   out: "./db/migrations",
   dialect: "postgresql",
   dbCredentials: {
-    /* No fallback: a migration pointed at a default nobody chose is worse than one that refuses to run. */
-    url: process.env.DATABASE_URL ?? "",
+    /*
+     * No fallback: a migration pointed at a default nobody chose is worse than
+     * one that refuses to run. On Neon this prefers DATABASE_URL_UNPOOLED, the
+     * direct connection, over the pooled one the app uses.
+     */
+    url: migrationUrl(),
   },
   strict: true,
 });

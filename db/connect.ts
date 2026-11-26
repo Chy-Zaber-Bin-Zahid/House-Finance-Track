@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
+import { cleanDatabaseUrl, clientOptions } from "./url";
 
 /**
  * A connection built from an explicit URL, for scripts and tests that run
@@ -8,6 +9,6 @@ import * as schema from "./schema";
  * server-only and reads the ambient environment.
  */
 export function connect(url: string, max = 1) {
-  const client = postgres(url, { max });
+  const client = postgres(cleanDatabaseUrl(url), clientOptions(url, max));
   return { db: drizzle(client, { schema }), close: () => client.end({ timeout: 5 }) };
 }

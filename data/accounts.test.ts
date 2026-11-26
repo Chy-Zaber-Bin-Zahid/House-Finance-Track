@@ -19,7 +19,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await truncateAll(db);
-  clearAllWindows();
+  await clearAllWindows(database);
 });
 
 afterAll(async () => {
@@ -161,12 +161,17 @@ describe("changing a password", () => {
       ok: false,
       reason: "invalid",
     });
-    clearAllWindows();
+    await clearAllWindows(database);
     expect((await signIn(database, "brother@example.com", "a-different-long-password", ADDRESS)).ok).toBe(true);
   });
 });
 
-describe("a limit that cannot tell callers apart", () => {
+/*
+ * These run 20 to 40 sign-ins each, and every one pays for a deliberately slow
+ * argon2 verification — that cost is the point of argon2. On a busy machine
+ * that is more than Vitest's 5-second default.
+ */
+describe("a limit that cannot tell callers apart", { timeout: 20_000 }, () => {
   /*
    * `addressOf` returns null when no proxy depth is declared, which is the
    * default. Keying the per-address limit on a stand-in string put every

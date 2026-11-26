@@ -38,8 +38,8 @@ export async function signIn(
 ): Promise<SignInResult> {
   const normalised = email.trim().toLowerCase();
 
-  if (!consume(`signin:email:${normalised}`, SIGN_IN_PER_EMAIL)) return { ok: false, reason: "throttled" };
-  if (!consumePerCaller("signin:addr", address, SIGN_IN_PER_ADDRESS)) {
+  if (!(await consume(db, `signin:email:${normalised}`, SIGN_IN_PER_EMAIL))) return { ok: false, reason: "throttled" };
+  if (!(await consumePerCaller(db, "signin:addr", address, SIGN_IN_PER_ADDRESS))) {
     return { ok: false, reason: "throttled" };
   }
 
@@ -60,8 +60,8 @@ export async function signIn(
 
   /* Both counts, not just the email's: someone who just proved who they are has
    * not been attacking the address they arrived from. */
-  reset(`signin:email:${normalised}`);
-  resetPerCaller("signin:addr", address);
+  await reset(db, `signin:email:${normalised}`);
+  await resetPerCaller(db, "signin:addr", address);
   return { ok: true, token, accountId: account.id };
 }
 

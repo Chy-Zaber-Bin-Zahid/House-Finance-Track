@@ -14,7 +14,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "Both passwords are required." }, { status: 400 });
     }
 
-    if (!consume(`password:${actor.accountId}`, PASSWORD_CHANGE_PER_ACCOUNT)) {
+    if (!(await consume(db, `password:${actor.accountId}`, PASSWORD_CHANGE_PER_ACCOUNT))) {
       return Response.json({ error: "Too many attempts. Try again shortly." }, { status: 429 });
     }
 

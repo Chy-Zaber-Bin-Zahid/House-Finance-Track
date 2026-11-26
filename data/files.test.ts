@@ -4,10 +4,13 @@ import { testDb, acquireSuiteLock, releaseSuiteLock, truncateAll } from "@/test/
 import type { Database } from "@/db/client";
 import { NotFound, StillReferenced } from "./errors";
 import {
+  completeUpload,
+  InvalidUpload,
   listDocuments,
   MAX_UPLOAD_BYTES,
   openDocument,
   photoFor,
+  prepareUpload,
   removeDocument,
   saveDocument,
   UploadTooLarge,
@@ -94,6 +97,116 @@ describe("uploading", () => {
     await expect(
       saveDocument(database, 9_999, { name: "x.pdf", contentType: "application/pdf", bytes: bytes("x") }),
     ).rejects.toThrow(NotFound);
+  });
+});
+
+/** R2 without the network: hands out a URL and lets the test play the browser's PUT. */
+class PresigningStore extends MemoryStore {
+  presignPut(key: string, contentType: string, expiresInSeconds: number): string {
+    return `https://storage.test/${key}?type=${encodeURIComponent(contentType)}&expires=${expiresInSeconds}`;
+  }
+}
+
+describe("uploading straight to storage", () => {
+  let direct: PresigningStore;
+  beforeEach(() => {
+    direct = new PresigningStore();
+    useObjectStore(direct);
+  });
+
+  it("hands out a short-lived URL for a key under this tenant", async () => {
+    const tenant = await aTenant();
+    const ticket = await prepareUpload(
+      database,
+      tenant.id,
+      { name: "agreement.docx", contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 6_000_000 },
+      "document",
+    );
+    expect(ticket.mode).toBe("direct");
+    if (ticket.mode !== "direct") return;
+    expect(ticket.key).toMatch(new RegExp(`^tenants/${tenant.id}/document/[0-9a-f-]{36}$`));
+    expect(ticket.url).toContain("expires=300");
+    /* Larger than a Vercel function accepts, which is the point. */
+    expect(6_000_000).toBeGreaterThan(4.5 * 1024 * 1024);
+  });
+
+  it("records what storage holds, not what the browser claimed", async () => {
+    const tenant = await aTenant();
+    const ticket = await prepareUpload(database, tenant.id, { name: "id.jpg", contentType: "image/jpeg", size: 10 }, "document");
+    if (ticket.mode !== "direct") throw new Error("expected a direct upload");
+    await direct.put(ticket.key, bytes("actual bytes here"), "image/jpeg");
+
+    const doc = await completeUpload(database, tenant.id, { key: ticket.key, name: "id.jpg" }, "document");
+    expect(doc.size).toBe("actual bytes here".length);
+    expect(doc.contentType).toBe("image/jpeg");
+    expect(await listDocuments(database, tenant.id)).toHaveLength(1);
+  });
+
+  it("keeps a type it cannot read from reaching the signature", async () => {
+    const tenant = await aTenant();
+    const ticket = await prepareUpload(database, tenant.id, { name: "x", contentType: "text/html\r\nX-Evil: 1", size: 10 }, "document");
+    if (ticket.mode !== "direct") throw new Error("expected a direct upload");
+    expect(ticket.contentType).toBe("application/octet-stream");
+  });
+
+  it("refuses a key issued for another tenant", async () => {
+    const mine = await aTenant();
+    const theirs = await createTenant(database, "Someone else");
+    const ticket = await prepareUpload(database, theirs.id, { name: "a.pdf", contentType: "application/pdf", size: 10 }, "document");
+    if (ticket.mode !== "direct") throw new Error("expected a direct upload");
+    await direct.put(ticket.key, bytes("%PDF"), "application/pdf");
+
+    await expect(
+      completeUpload(database, mine.id, { key: ticket.key, name: "a.pdf" }, "document"),
+    ).rejects.toBeInstanceOf(InvalidUpload);
+  });
+
+  it("refuses an upload that never arrived", async () => {
+    const tenant = await aTenant();
+    const ticket = await prepareUpload(database, tenant.id, { name: "a.pdf", contentType: "application/pdf", size: 10 }, "document");
+    if (ticket.mode !== "direct") throw new Error("expected a direct upload");
+    await expect(
+      completeUpload(database, tenant.id, { key: ticket.key, name: "a.pdf" }, "document"),
+    ).rejects.toBeInstanceOf(InvalidUpload);
+  });
+
+  it("deletes and refuses a file over the cap, whatever size was promised", async () => {
+    const tenant = await aTenant();
+    const ticket = await prepareUpload(database, tenant.id, { name: "big.pdf", contentType: "application/pdf", size: 10 }, "document");
+    if (ticket.mode !== "direct") throw new Error("expected a direct upload");
+    await direct.put(ticket.key, new Uint8Array(MAX_UPLOAD_BYTES + 1), "application/pdf");
+
+    await expect(
+      completeUpload(database, tenant.id, { key: ticket.key, name: "big.pdf" }, "document"),
+    ).rejects.toBeInstanceOf(UploadTooLarge);
+    expect(direct.objects.has(ticket.key)).toBe(false);
+    expect(await listDocuments(database, tenant.id)).toHaveLength(0);
+  });
+
+  it("refuses up front a file the browser says is over the cap", async () => {
+    const tenant = await aTenant();
+    await expect(
+      prepareUpload(database, tenant.id, { name: "big.pdf", contentType: "application/pdf", size: MAX_UPLOAD_BYTES + 1 }, "document"),
+    ).rejects.toBeInstanceOf(UploadTooLarge);
+  });
+
+  it("replaces a photo this way too", async () => {
+    const tenant = await aTenant();
+    for (const label of ["first", "second"]) {
+      const ticket = await prepareUpload(database, tenant.id, { name: `${label}.jpg`, contentType: "image/jpeg", size: 5 }, "photo");
+      if (ticket.mode !== "direct") throw new Error("expected a direct upload");
+      await direct.put(ticket.key, bytes(label), "image/jpeg");
+      await completeUpload(database, tenant.id, { key: ticket.key, name: `${label}.jpg` }, "photo");
+    }
+    expect((await photoFor(database, tenant.id))?.name).toBe("second.jpg");
+    expect(direct.objects.size).toBe(1);
+  });
+
+  it("tells the browser to post the file instead when storage cannot presign", async () => {
+    useObjectStore(new MemoryStore());
+    const tenant = await aTenant();
+    const ticket = await prepareUpload(database, tenant.id, { name: "a.pdf", contentType: "application/pdf", size: 10 }, "document");
+    expect(ticket).toEqual({ mode: "server" });
   });
 });
 

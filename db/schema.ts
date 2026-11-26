@@ -148,6 +148,24 @@ export const auditEvents = pgTable(
   (t) => [index("audit_events_recent").on(t.createdAt.desc())],
 );
 
+/**
+ * Attempt counters for sign-in, registration and password changes.
+ *
+ * In the database rather than in memory because the app runs on Vercel, where
+ * each request can land on a different short-lived instance: counters held in
+ * one instance's memory would let every new instance start from zero.
+ */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    /** e.g. `signin:email:someone@example.com`. Embeds caller-supplied text. */
+    key: text("key").primaryKey(),
+    count: integer("count").notNull(),
+    resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("rate_limits_reset_at").on(t.resetAt)],
+);
+
 export const rentEntries = pgTable(
   "rent_entries",
   {

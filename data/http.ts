@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { db } from "@/db/client";
 import { AccessDenied, NotFound, StillReferenced } from "./errors";
-import { UploadTooLarge } from "./files";
+import { InvalidUpload, UploadTooLarge } from "./files";
 import { WeakPassword } from "./passwords";
 import { BackwardsPeriod } from "./period";
 import { OverlappingTenancy, RentChangeOutsideTenancy } from "./property";
@@ -67,7 +67,8 @@ export function toResponse(error: unknown): Response {
   if (
     error instanceof WeakPassword ||
     error instanceof BackwardsPeriod ||
-    error instanceof RentChangeOutsideTenancy
+    error instanceof RentChangeOutsideTenancy ||
+    error instanceof InvalidUpload
   ) {
     return Response.json({ error: error.message }, { status: 400 });
   }

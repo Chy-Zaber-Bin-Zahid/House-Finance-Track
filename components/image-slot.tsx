@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useInvalidate } from "@/components/hooks";
 import { ImageFileIcon } from "@/components/icons";
+import { uploadFile } from "@/components/upload";
 import { api, ApiError, type StoredDocument } from "@/lib/api";
 import { cn } from "@/lib/cn";
 
@@ -46,11 +47,7 @@ export function ImageSlot({
     setBusy(true);
     setError(null);
     try {
-      const form = new FormData();
-      form.set("file", file);
-      form.set("tenantId", String(tenantId));
-      form.set("kind", "photo");
-      await api("/api/files", { method: "POST", body: form });
+      await uploadFile(file, tenantId, "photo");
       invalidate("documents");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "That upload did not work.");
