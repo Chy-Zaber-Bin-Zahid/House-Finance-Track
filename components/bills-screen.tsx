@@ -5,28 +5,32 @@ import {
   useBillTypes,
   useCreateBillType,
   useDeleteBillType,
+  useMe,
   useRenameBillType,
   useSetBillTypeActive,
 } from "@/components/hooks";
 import { PlusIcon } from "@/components/icons";
-import { Button, Card, Field, Notice, Pill } from "@/components/ui";
+import { Button, Card, Field, Notice, PageHeading, Pill } from "@/components/ui";
 import { ApiError, type BillType } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { countLabel } from "@/lib/format";
 
 const message = (error: unknown, fallback: string) => (error instanceof ApiError ? error.message : fallback);
 
 /**
- * The bills the house pays: add one, rename it, retire it, or remove one that
- * was added by mistake.
+ * The bills page: the bills the house pays, and — for anyone who can edit —
+ * adding one, renaming it, retiring it, or removing one added by mistake.
  *
  * Retiring is the usual way out. A retired bill stops appearing in months that
  * have nothing recorded for it, and stays on every month that does, so no past
  * figure disappears. Removing is refused once any amount has been recorded
  * against the bill — the server says so, and this shows its reason.
  */
-export function BillsPanel() {
+export function BillsScreen() {
   const types = useBillTypes();
   const create = useCreateBillType();
+  const { data: me } = useMe();
+  const editable = me?.actor?.role === "owner" || me?.actor?.role === "super_admin";
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -44,55 +48,87 @@ export function BillsPanel() {
   }
 
   const list = types.data?.billTypes ?? [];
+  const inUse = list.filter((b) => b.active).length;
 
   return (
-    <Card id="bills" className="mt-8 scroll-mt-24 px-[22px] pt-[19px] pb-[21px]">
-      <h2 className="mb-1 text-[15px] font-semibold">Bills</h2>
-      <p className="mb-4 text-[13px] text-muted">
-        The bills the house pays each month. Add one — internet, a service charge — and it appears in
-        every month from now on. Retire one you no longer pay: past months keep their figures.
-      </p>
+    <section aria-label="Bills">
+      <PageHeading
+        title="Bills"
+        subtitle={
+          types.isPending
+            ? "The bills the house pays each month."
+            : `${countLabel(inUse, "bill", "bills")} in use${list.length > inUse ? ` · ${list.length - inUse} retired` : ""}`
+        }
+      />
 
-      <form onSubmit={add} className="mb-4 flex flex-wrap items-center gap-[9px]">
-        <label className="sr-only" htmlFor="new-bill">
-          New bill
-        </label>
-        <Field
-          id="new-bill"
-          className="min-w-0 flex-1 basis-[220px]"
-          value={name}
-          placeholder="New bill, e.g. Internet"
-          onChange={(e) => setName(e.target.value)}
-          maxLength={60}
-        />
-        <Button type="submit" variant="primary" disabled={create.isPending || name.trim() === ""}>
-          <PlusIcon className="size-3.5" />
-          {create.isPending ? "Adding…" : "Add the bill"}
-        </Button>
-      </form>
+      <Card className="max-w-[760px] px-[22px] pt-[19px] pb-[21px]">
+        <p className="mb-4 text-[13px] text-muted">
+          {editable
+            ? "Add a bill — internet, a service charge — and it appears in every month from now on. Retire one you no longer pay: past months keep their figures."
+            : "The bills recorded each month. Only the owner and family members who can edit change this list."}
+        </p>
 
-      {error ? (
-        <div className="mb-3">
-          <Notice tone="error">{error}</Notice>
-        </div>
-      ) : null}
+        {editable ? (
+          <form onSubmit={add} className="mb-4 flex flex-wrap items-center gap-[9px]">
+            <label className="sr-only" htmlFor="new-bill">
+              New bill
+            </label>
+            <Field
+              id="new-bill"
+              className="min-w-0 flex-1 basis-[220px]"
+              value={name}
+              placeholder="New bill, e.g. Internet"
+              onChange={(e) => setName(e.target.value)}
+              maxLength={60}
+            />
+            <Button type="submit" variant="primary" disabled={create.isPending || name.trim() === ""}>
+              <PlusIcon className="size-3.5" />
+              {create.isPending ? "Adding…" : "Add the bill"}
+            </Button>
+          </form>
+        ) : null}
 
-      {types.isPending ? (
-        <p className="text-[13px] text-muted-2">Loading bills…</p>
-      ) : types.error ? (
-        <Notice tone="error">{message(types.error, "Could not load the bills.")}</Notice>
-      ) : (
-        <ul className="flex flex-col">
-          {list.map((bill, i) => (
-            <BillRow key={bill.id} bill={bill} last={i === list.length - 1} onError={setError} />
-          ))}
-        </ul>
-      )}
-    </Card>
+        {error ? (
+          <div className="mb-3">
+            <Notice tone="error">{error}</Notice>
+          </div>
+        ) : null}
+
+        {types.isPending ? (
+          <p className="text-[13px] text-muted-2">Loading bills…</p>
+        ) : types.error ? (
+          <Notice tone="error">{message(types.error, "Could not load the bills.")}</Notice>
+        ) : list.length === 0 ? (
+          <p className="text-[13px] text-muted-2">No bills yet.</p>
+        ) : (
+          <ul className="flex flex-col">
+            {list.map((bill, i) => (
+              <BillRow
+                key={bill.id}
+                bill={bill}
+                last={i === list.length - 1}
+                editable={editable}
+                onError={setError}
+              />
+            ))}
+          </ul>
+        )}
+      </Card>
+    </section>
   );
 }
 
-function BillRow({ bill, last, onError }: { bill: BillType; last: boolean; onError: (m: string | null) => void }) {
+function BillRow({
+  bill,
+  last,
+  editable,
+  onError,
+}: {
+  bill: BillType;
+  last: boolean;
+  editable: boolean;
+  onError: (m: string | null) => void;
+}) {
   const rename = useRenameBillType();
   const setActive = useSetBillTypeActive();
   const remove = useDeleteBillType();
@@ -155,7 +191,7 @@ function BillRow({ bill, last, onError }: { bill: BillType; last: boolean; onErr
           <span className={cn("min-w-0 flex-1 text-sm font-medium", !bill.active && "text-muted")}>{bill.name}</span>
           {bill.active ? null : <Pill className="bg-chip text-slate">Retired</Pill>}
 
-          {confirming ? (
+          {!editable ? null : confirming ? (
             <span className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
               Remove {bill.name} for good?
               <Button

@@ -35,6 +35,7 @@ export function SiteHeader() {
      * sheet, so the one you land on is always the one you pointed at. */
     { href: "/units", label: "Units", active: pathname.startsWith("/units") },
     { href: "/tenants", label: "Tenants", active: pathname.startsWith("/tenants") },
+    { href: "/bills", label: "Bills", active: pathname.startsWith("/bills") },
     ...(actor?.role === "owner"
       ? [
           { href: "/accounts", label: "Accounts", active: pathname.startsWith("/accounts") },
@@ -81,7 +82,9 @@ export function SiteHeader() {
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-[18px]">
-          <div className="hidden items-center gap-3.5 text-[12.5px] text-muted lg:flex">
+          {/* The legend is the first thing to go when space runs out: with six
+           * sections and the signed-in address, the row only fits it from xl. */}
+          <div className="hidden items-center gap-3.5 text-[12.5px] text-muted xl:flex">
             <span className="flex items-center gap-1.5">
               <PaidTickIcon />
               Paid

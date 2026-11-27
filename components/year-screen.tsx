@@ -5,7 +5,6 @@ import { useState } from "react";
 import { useMe, useSheet, useUnlockYear } from "@/components/hooks";
 import { useViewState } from "@/components/view-state";
 import { Button, ButtonLink, Card, Loading, Notice, PageHeading, Select, TextLink } from "@/components/ui";
-import { BillsPanel } from "@/components/bills-panel";
 import { YearOverview } from "@/components/year-overview";
 import { YearSheet } from "@/components/year-sheet";
 import { HOUSE_CONFIG } from "@/lib/config";
@@ -26,8 +25,6 @@ export function YearScreen() {
   /* The server owns this rule and answers with its own clock. */
   const editable = me?.year?.editable ?? false;
   const canUnlock = me?.year?.canUnlock ?? false;
-  /* Bills are house-wide, not year-scoped: anyone who can edit manages them. */
-  const canManageBills = me?.actor?.role === "owner" || me?.actor?.role === "super_admin";
   const isCurrent = me?.year?.isCurrent ?? false;
 
   if (isPending) return <Loading label="Loading the sheet…" />;
@@ -131,14 +128,14 @@ export function YearScreen() {
         <Card className="mt-4 px-5 py-6">
           <p className="text-center text-[13px] text-muted">
             Nothing to show yet. Add a unit and a tenant on{" "}
-            <TextLink href="/units">Units</TextLink>, then add a bill below.
+            <TextLink href="/units">Units</TextLink>, and a bill on{" "}
+            <TextLink href="/bills">Bills</TextLink>.
           </p>
         </Card>
       ) : null}
 
       <p className="mt-4 text-[13px] text-muted-2">Click a month, or a bar, to fill it in.</p>
 
-      {canManageBills ? <BillsPanel /> : null}
     </section>
   );
 }

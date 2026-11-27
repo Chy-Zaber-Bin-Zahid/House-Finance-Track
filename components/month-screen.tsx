@@ -112,7 +112,7 @@ export function MonthScreen({ year, month }: { year: number; month: number }) {
           <div className="mb-3.5 flex items-baseline gap-2.5">
             <h2 className="text-[17px] font-semibold">Bills</h2>
             {canEdit ? (
-              <TextLink href="/#bills" className="text-[13px]">
+              <TextLink href="/bills" className="text-[13px]">
                 Add a bill
               </TextLink>
             ) : null}
