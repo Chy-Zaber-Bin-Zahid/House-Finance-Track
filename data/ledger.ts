@@ -130,7 +130,7 @@ export async function tenanciesForMonth(db: Database, year: number, month: numbe
     .from(tenancies)
     .innerJoin(units, eq(units.id, tenancies.unitId))
     .innerJoin(tenants, eq(tenants.id, tenancies.tenantId))
-    .orderBy(asc(units.label));
+    .orderBy(asc(units.id));
 
   return rows.filter((r) => covers(r.period, year, month));
 }
@@ -142,7 +142,7 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 /** The whole year, in the shape the sheet reads. */
 export async function yearSheet(db: Database, year: number) {
   const types = await billTypesForYear(db, year);
-  const allUnits = await db.select().from(units).orderBy(asc(units.label));
+  const allUnits = await db.select().from(units).orderBy(asc(units.id));
 
   const held = await db
     .select({

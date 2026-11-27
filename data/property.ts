@@ -36,8 +36,13 @@ async function guardReferences<T>(what: string, run: () => Promise<T>): Promise<
   }
 }
 
+/**
+ * Units in the order they were added, like bill types. The sheet import adds
+ * them in the spreadsheet's column order — F1(B), F1(F), B1 — so every screen
+ * lists them the way the owner's sheet always has, not alphabetically.
+ */
 export async function listUnits(db: Database) {
-  return db.select().from(units).orderBy(asc(units.label));
+  return db.select().from(units).orderBy(asc(units.id));
 }
 
 export async function createUnit(db: Database, label: string, floor: string) {
@@ -338,7 +343,7 @@ export async function listTenancies(db: Database) {
     .from(tenancies)
     .innerJoin(units, eq(units.id, tenancies.unitId))
     .innerJoin(tenants, eq(tenants.id, tenancies.tenantId))
-    .orderBy(asc(units.label));
+    .orderBy(asc(units.id));
 
   return rows.map((r) => ({ ...r, ...fromPeriod(r.period) }));
 }

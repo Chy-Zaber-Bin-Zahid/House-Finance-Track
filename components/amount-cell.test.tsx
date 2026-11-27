@@ -15,6 +15,17 @@ describe("AmountCell", () => {
     expect(screen.getByText("Upcoming")).toBeDefined();
   });
 
+  it("shows a month nobody was renting as a bare zero, with no upcoming dot", () => {
+    const { container } = render(
+      <AmountCell cell={{ amount: 0, status: "upcoming" }} currency="৳" vacant />,
+    );
+    const cell = within(container);
+    expect(cell.getByText("0")).toBeDefined();
+    expect(cell.getByText("Nobody renting")).toBeDefined();
+    expect(cell.queryByText("Upcoming")).toBeNull();
+    expect(container.querySelector("i")).toBeNull();
+  });
+
   it("names a pending cell as pending, not upcoming", () => {
     /* Earlier renders stay mounted in this suite, so look only inside this one. */
     const { container } = render(<AmountCell cell={{ amount: 1_080, status: "pending" }} currency="৳" />);

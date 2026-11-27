@@ -22,11 +22,16 @@ export function unitTotal(sheet: Sheet, unitId: number): number {
   return sheet.months.reduce((total, row) => total + (row.rent[unitId]?.amount ?? 0), 0);
 }
 
-/** How many cells are not yet paid, kept apart by why: owed now, or not due yet. */
+/**
+ * How many cells are not yet paid, kept apart by why: owed now, or not due yet.
+ * A month nobody was renting owes nothing and is not counted — otherwise a
+ * finished year would report its empty months as "still upcoming".
+ */
 export function unpaidCounts(sheet: Sheet): { pending: number; upcoming: number } {
   const counts = { pending: 0, upcoming: 0 };
   for (const row of sheet.months) {
-    for (const cell of [...Object.values(row.bills), ...Object.values(row.rent)]) {
+    const let_ = Object.values(row.rent).filter((cell) => cell.tenantName !== null);
+    for (const cell of [...Object.values(row.bills), ...let_]) {
       if (cell.status === "pending") counts.pending += 1;
       if (cell.status === "upcoming") counts.upcoming += 1;
     }

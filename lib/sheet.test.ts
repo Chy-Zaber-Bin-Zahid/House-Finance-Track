@@ -54,6 +54,19 @@ describe("row and column totals", () => {
     expect(unpaidCounts(sheet)).toEqual({ pending: 0, upcoming: 12 + 6 });
   });
 
+  it("does not count a month nobody was renting as still to come", () => {
+    const empty: Sheet = {
+      ...sheet,
+      months: sheet.months.map((row, i) =>
+        i < 6
+          ? { ...row, rent: { ...row.rent, [f1b.id]: { amount: 0, status: "upcoming" as const, tenantName: null } } }
+          : row,
+      ),
+    };
+    /* The six empty F1(B) months drop out; the twelve upcoming internet bills stay. */
+    expect(unpaidCounts(empty)).toEqual({ pending: 0, upcoming: 12 });
+  });
+
   it("keeps a pending cell apart from an upcoming one", () => {
     const owed: Sheet = {
       ...sheet,

@@ -114,7 +114,11 @@ export function YearSheet({ sheet, totals }: { sheet: Sheet; totals: Totals }) {
 
                 {sheet.units.map((unit) => (
                   <td key={unit.id} className={cn(td, "num text-right")}>
-                    <AmountCell cell={row.rent[unit.id]} currency={currency} />
+                    <AmountCell
+                      cell={row.rent[unit.id]}
+                      currency={currency}
+                      vacant={row.rent[unit.id].tenantName === null}
+                    />
                   </td>
                 ))}
                 <td className={cn(td, totalCol, "pr-5")}>
