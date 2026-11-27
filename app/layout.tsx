@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Figtree, Montserrat } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import { QueryProvider } from "@/components/query-provider";
 import { AppShell } from "@/components/app-shell";
 import { HOUSE_CONFIG } from "@/lib/config";
@@ -37,6 +38,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <QueryProvider>
           <AppShell>{children}</AppShell>
         </QueryProvider>
+        {/*
+         * Vercel Web Analytics: anonymous page views, no cookies. Paths carry
+         * only ids ("/tenants/3", "/month/2026/11"), never a name or a figure,
+         * so nothing about a tenant leaves the app this way. Does nothing
+         * outside Vercel.
+         */}
+        <Analytics />
       </body>
     </html>
   );
