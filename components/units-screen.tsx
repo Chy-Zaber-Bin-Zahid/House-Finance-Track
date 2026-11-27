@@ -76,7 +76,17 @@ export function UnitsScreen() {
   const canEdit = me?.actor?.role === "owner" || me?.actor?.role === "super_admin";
 
   const [unitFormOpen, setUnitFormOpen] = useState(false);
-  const [assignOpen, setAssignOpen] = useState(false);
+  /*
+   * One task open at a time, started from the row it concerns. The forms for a
+   * rent change and a move-out used to sit open at the foot of the page for
+   * every visitor, with a dropdown to say which unit was meant.
+   */
+  const [task, setTask] = useState<
+    | { kind: "assign"; unitId?: number }
+    | { kind: "rent"; tenancyId?: number }
+    | { kind: "end"; tenancyId: number }
+    | null
+  >(null);
 
   if (units.isPending || tenants.isPending || tenancies.isPending) {
     return <Loading label="Loading units…" />;
@@ -116,7 +126,10 @@ export function UnitsScreen() {
                 <PlusIcon className="size-3.5" />
                 Add a unit
               </Button>
-              <Button variant="primary" onClick={() => setAssignOpen((v) => !v)}>
+              <Button
+                variant="primary"
+                onClick={() => setTask((t) => (t?.kind === "assign" ? null : { kind: "assign" }))}
+              >
                 Assign a tenant
               </Button>
             </>
@@ -125,11 +138,29 @@ export function UnitsScreen() {
       />
 
       {unitFormOpen ? <AddUnitForm onClose={() => setUnitFormOpen(false)} /> : null}
-      {assignOpen ? (
+      {task?.kind === "assign" ? (
         <AssignForm
+          key={task.unitId ?? "any"}
           units={unitList}
           tenants={tenantList}
-          onClose={() => setAssignOpen(false)}
+          initialUnitId={task.unitId}
+          onClose={() => setTask(null)}
+        />
+      ) : null}
+      {canEdit && task?.kind === "rent" ? (
+        <ChangeRentPanel
+          key={task.tenancyId ?? "any"}
+          tenancies={held}
+          initialId={task.tenancyId}
+          onClose={() => setTask(null)}
+        />
+      ) : null}
+      {canEdit && task?.kind === "end" ? (
+        <EndTenancyPanel
+          key={task.tenancyId}
+          tenancies={held.filter((t) => t.end === null)}
+          initialId={task.tenancyId}
+          onClose={() => setTask(null)}
         />
       ) : null}
 
@@ -138,14 +169,20 @@ export function UnitsScreen() {
           <Empty>No units yet. A unit is the room; add one and then assign a tenant to it.</Empty>
         ) : (
           <div className="relative overflow-x-auto">
-            <table className="w-full border-collapse">
+            {/* Wide enough that a name stays on one line; a phone scrolls it sideways. */}
+            <table className="w-full min-w-[820px] border-collapse">
               <thead>
                 <tr>
                   <th scope="col" className={cn(th, "w-[110px] pl-5")}>Unit</th>
                   <th scope="col" className={cn(th, "min-w-[160px]")}>Where it is</th>
                   <th scope="col" className={cn(th, "w-[220px]")}>Tenant now</th>
                   <th scope="col" className={cn(th, "w-[150px] text-right")}>Monthly rent</th>
-                  <th scope="col" className={cn(th, "w-[130px]")}>Since</th>
+                  <th scope="col" className={cn(th, "w-[110px]")}>Since</th>
+                  {canEdit ? (
+                    <th scope="col" className={cn(th, "pr-5 text-right")}>
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -184,6 +221,30 @@ export function UnitsScreen() {
                       <td className={cn(td, "text-[13px] text-muted")}>
                         {current ? monthLabel(movedIn(current, held)) : "—"}
                       </td>
+                      {canEdit ? (
+                        <td className={cn(td, "pr-5")}>
+                          <div className="flex justify-end gap-2">
+                            {current ? (
+                              <>
+                                <Button size="sm" onClick={() => setTask({ kind: "rent", tenancyId: current.id })}>
+                                  Change rent
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  className="text-muted"
+                                  onClick={() => setTask({ kind: "end", tenancyId: current.id })}
+                                >
+                                  Moved out
+                                </Button>
+                              </>
+                            ) : (
+                              <Button size="sm" onClick={() => setTask({ kind: "assign", unitId: unit.id })}>
+                                Assign a tenant
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      ) : null}
                     </tr>
                   );
                 })}
@@ -216,10 +277,21 @@ export function UnitsScreen() {
         </>
       ) : null}
 
-      {canEdit && held.length > 0 ? <ChangeRentPanel tenancies={held} /> : null}
-
-      {canEdit && held.some((t) => t.end === null) ? (
-        <EndTenancyPanel tenancies={held.filter((t) => t.end === null)} />
+      {canEdit && held.length > 0 && task === null ? (
+        <p className="mt-5 text-[13px] text-muted-2">
+          A rent figure was typed in wrong for a past tenancy?{" "}
+          <button
+            type="button"
+            className="cursor-pointer font-medium text-brand underline decoration-brand/40 underline-offset-[3px] hover:text-brand-hover"
+            onClick={() => {
+              setTask({ kind: "rent" });
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          >
+            Correct it
+          </button>
+          .
+        </p>
       ) : null}
     </section>
   );
@@ -228,15 +300,17 @@ export function UnitsScreen() {
 function AssignForm({
   units,
   tenants,
+  initialUnitId,
   onClose,
 }: {
   units: { id: number; label: string }[];
   tenants: { id: number; name: string }[];
+  initialUnitId?: number;
   onClose: () => void;
 }) {
   const create = useCreateTenancy();
   const now = new Date();
-  const [unitId, setUnitId] = useState(units[0]?.id ?? 0);
+  const [unitId, setUnitId] = useState(initialUnitId ?? units[0]?.id ?? 0);
   const [tenantId, setTenantId] = useState(tenants[0]?.id ?? 0);
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -337,12 +411,16 @@ function AssignForm({
 
 function EndTenancyPanel({
   tenancies,
+  initialId,
+  onClose,
 }: {
   tenancies: { id: number; unitLabel: string; tenantName: string }[];
+  initialId?: number;
+  onClose: () => void;
 }) {
   const end = useEndTenancy();
   const now = new Date();
-  const [id, setId] = useState(tenancies[0]?.id ?? 0);
+  const [id, setId] = useState(initialId ?? tenancies[0]?.id ?? 0);
   /* After a successful end the list shrinks under this state, and a stale id
    * would send the next click at an already-ended tenancy. */
   const selected = tenancies.some((t) => t.id === id) ? id : (tenancies[0]?.id ?? 0);
@@ -350,7 +428,7 @@ function EndTenancyPanel({
   const [month, setMonth] = useState(now.getMonth() + 1);
 
   return (
-    <Card className="mt-8 px-[22px] pt-[19px] pb-[21px]">
+    <Card className="mb-6 border-brand/30 bg-white px-[22px] pt-[19px] pb-[21px]">
       <h2 className="mb-1 text-[15px] font-semibold">Someone moved out</h2>
       <p className="mb-3.5 text-[13px] text-muted">
         Ending a tenancy keeps every amount recorded under it. The unit is then free for someone
@@ -384,9 +462,12 @@ function EndTenancyPanel({
         <Button
           variant="primary"
           disabled={end.isPending || selected === 0}
-          onClick={() => end.mutate({ id: selected, end: { year, month } })}
+          onClick={() => end.mutate({ id: selected, end: { year, month } }, { onSuccess: onClose })}
         >
           {end.isPending ? "Ending…" : "End the tenancy"}
+        </Button>
+        <Button type="button" onClick={onClose}>
+          Cancel
         </Button>
       </div>
       {end.error ? (
@@ -410,12 +491,21 @@ function EndTenancyPanel({
  * - *every month* rewrites the one tenancy, for a figure that was mistyped
  *   when it was set and never applied.
  */
-function ChangeRentPanel({ tenancies }: { tenancies: Tenancy[] }) {
+function ChangeRentPanel({
+  tenancies,
+  initialId,
+  onClose,
+}: {
+  tenancies: Tenancy[];
+  initialId?: number;
+  onClose: () => void;
+}) {
   const change = useChangeRent();
   const correct = useCorrectRent();
   const now = new Date();
-  const [id, setId] = useState(tenancies[0]?.id ?? 0);
-  const [scope, setScope] = useState<"from" | "all">("from");
+  const [id, setId] = useState(initialId ?? tenancies[0]?.id ?? 0);
+  /* Opened with no tenancy in mind, it is the correction of a past figure. */
+  const [scope, setScope] = useState<"from" | "all">(initialId === undefined ? "all" : "from");
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [rent, setRent] = useState("");
@@ -430,14 +520,14 @@ function ChangeRentPanel({ tenancies }: { tenancies: Tenancy[] }) {
   function submit() {
     const expectedRent = parseAmount(rent);
     if (scope === "all") {
-      correct.mutate({ id: selected, expectedRent }, { onSuccess: () => setRent("") });
+      correct.mutate({ id: selected, expectedRent }, { onSuccess: onClose });
     } else {
-      change.mutate({ id: selected, from: { year, month }, expectedRent }, { onSuccess: () => setRent("") });
+      change.mutate({ id: selected, from: { year, month }, expectedRent }, { onSuccess: onClose });
     }
   }
 
   return (
-    <Card className="mt-8 px-[22px] pt-[19px] pb-[21px]">
+    <Card className="mb-6 border-brand/30 bg-white px-[22px] pt-[19px] pb-[21px]">
       <h2 className="mb-1 text-[15px] font-semibold">The rent changed</h2>
       <p className="mb-3.5 text-[13px] text-muted">
         Up or down, from whichever month it took effect. The months before it keep the figure they
@@ -501,6 +591,9 @@ function ChangeRentPanel({ tenancies }: { tenancies: Tenancy[] }) {
         </div>
         <Button variant="primary" disabled={pending || selected === 0 || rent.trim() === ""} onClick={submit}>
           {pending ? "Saving…" : "Change the rent"}
+        </Button>
+        <Button type="button" onClick={onClose}>
+          Cancel
         </Button>
       </div>
       {current ? (

@@ -12,6 +12,9 @@ import {
   unpaidSummary,
   change,
   periodLabel,
+  niceScale,
+  compactAmount,
+  openMonths,
 } from "@/lib/sheet";
 
 const water = { id: 1, name: "Water", active: true };
@@ -138,5 +141,42 @@ describe("year against year", () => {
     expect(periodLabel(2025, 12)).toBe("2025");
     expect(periodLabel(2025, 11)).toBe("Jan–Nov 2025");
     expect(periodLabel(2025, 1)).toBe("Jan 2025");
+  });
+});
+
+describe("the chart's scale", () => {
+  it("ends on a round number in at most four steps", () => {
+    expect(niceScale(25_000)).toEqual({ max: 30_000, ticks: [0, 10_000, 20_000, 30_000] });
+    expect(niceScale(7_493)).toEqual({ max: 8_000, ticks: [0, 2_000, 4_000, 6_000, 8_000] });
+    expect(niceScale(0)).toEqual({ max: 1, ticks: [0, 1] });
+  });
+
+  it("shortens axis labels", () => {
+    expect(compactAmount(12_500)).toBe("12.5k");
+    expect(compactAmount(30_000)).toBe("30k");
+    expect(compactAmount(250_000)).toBe("2.5L");
+    expect(compactAmount(500)).toBe("500");
+  });
+});
+
+describe("what is left to do", () => {
+  it("names the unpaid items month by month, up to the month asked for", () => {
+    const open = openMonths(sheet, 2);
+    /* Internet is retired but has 1,200 upcoming in January; F1(B) is upcoming all spring. */
+    expect(open).toEqual([
+      { month: 1, pending: [], upcoming: ["Internet", "F1(B) rent"] },
+      { month: 2, pending: [], upcoming: ["F1(B) rent"] },
+    ]);
+  });
+
+  it("leaves out a unit nobody was renting", () => {
+    const empty: Sheet = {
+      ...sheet,
+      months: sheet.months.map((row) => ({
+        ...row,
+        rent: { ...row.rent, [f1b.id]: { amount: 0, status: "upcoming" as const, tenantName: null } },
+      })),
+    };
+    expect(openMonths(empty, 2)).toEqual([{ month: 1, pending: [], upcoming: ["Internet"] }]);
   });
 });

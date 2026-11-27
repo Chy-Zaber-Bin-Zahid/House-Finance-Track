@@ -27,9 +27,17 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 
 export type ButtonVariant = "primary" | "secondary";
 
-function buttonClasses(variant: ButtonVariant, className?: string) {
+export type ButtonSize = "md" | "sm";
+
+/*
+ * Size is a prop, not a class passed in. `cn` only joins, so a `px-3 py-1.5`
+ * handed to a button sat beside the base padding and lost to it — the "small"
+ * buttons in table rows were rendering full size.
+ */
+function buttonClasses(variant: ButtonVariant, size: ButtonSize, className?: string) {
   return cn(
-    "inline-flex cursor-pointer items-center gap-[7px] rounded-field border px-[15px] py-[9px] text-sm font-medium whitespace-nowrap transition-colors",
+    "inline-flex cursor-pointer items-center gap-[7px] rounded-field border font-medium whitespace-nowrap transition-colors",
+    size === "sm" ? "min-h-9 px-3 py-1.5 text-[13px]" : "px-[15px] py-[9px] text-sm",
     focusRing,
     "disabled:cursor-not-allowed disabled:opacity-40",
     variant === "primary"
@@ -41,10 +49,11 @@ function buttonClasses(variant: ButtonVariant, className?: string) {
 
 export function Button({
   variant = "secondary",
+  size = "md",
   className,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }) {
-  return <button className={buttonClasses(variant, className)} {...props} />;
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize }) {
+  return <button className={buttonClasses(variant, size, className)} {...props} />;
 }
 
 /**
@@ -70,10 +79,11 @@ export function TextLink({ className, ...props }: ComponentProps<typeof Link>) {
 /** A link that carries a button's weight — real navigation, same shape. */
 export function ButtonLink({
   variant = "secondary",
+  size = "md",
   className,
   ...props
-}: ComponentProps<typeof Link> & { variant?: ButtonVariant }) {
-  return <Link className={buttonClasses(variant, className)} {...props} />;
+}: ComponentProps<typeof Link> & { variant?: ButtonVariant; size?: ButtonSize }) {
+  return <Link className={buttonClasses(variant, size, className)} {...props} />;
 }
 
 /*

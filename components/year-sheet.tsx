@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { AmountCell } from "@/components/amount-cell";
-import { Card } from "@/components/ui";
+import { ChevronRightIcon, PaidTickIcon } from "@/components/icons";
+import { Card, PendingRing, UpcomingDot } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { HOUSE_CONFIG } from "@/lib/config";
 import { formatAmount } from "@/lib/format";
@@ -17,13 +18,44 @@ const groupTh = "text-center text-[11px] tracking-[0.08em] text-muted-2 uppercas
 const totalCol = "num bg-zebra text-right font-semibold";
 const footTd = "border-t border-line-9 p-[11px] text-sm";
 
-export function YearSheet({ sheet, totals }: { sheet: Sheet; totals: Totals }) {
+export function YearSheet({
+  sheet,
+  totals,
+  currentMonth = null,
+}: {
+  sheet: Sheet;
+  totals: Totals;
+  /** 1–12 when this is the running year, so "now" is marked on the sheet. */
+  currentMonth?: number | null;
+}) {
   const currency = HOUSE_CONFIG.currency;
   const billCount = sheet.billTypes.length;
   const handoverUnits = new Set(sheet.handovers.map((h) => h.unitId));
 
   return (
     <Card className="overflow-hidden p-0">
+      {/* What this is, how to use it, and what the marks mean — above the
+       * figures, where it is read before them rather than after. */}
+      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5 border-b border-line-7 px-5 py-3.5">
+        <div>
+          <h2 className="text-[15px] font-semibold">The sheet</h2>
+          <p className="text-[12.5px] text-muted">Every month of {sheet.year}. Click a month to fill it in.</p>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
+          <span className="flex items-center gap-1.5">
+            <PaidTickIcon />
+            Paid
+          </span>
+          <span className="flex items-center gap-1.5">
+            <PendingRing />
+            Pending
+          </span>
+          <span className="flex items-center gap-1.5">
+            <UpcomingDot />
+            Upcoming
+          </span>
+        </div>
+      </div>
       <div className="relative overflow-x-auto">
         <table className="w-full min-w-[1020px] border-collapse">
           <caption className="sr-only">
@@ -31,7 +63,11 @@ export function YearSheet({ sheet, totals }: { sheet: Sheet; totals: Totals }) {
           </caption>
           <thead>
             <tr>
-              <th scope="col" rowSpan={2} className={cn(th, "w-28 pl-5 text-left align-bottom")}>
+              <th
+                scope="col"
+                rowSpan={2}
+                className={cn(th, "sticky left-0 z-10 w-28 bg-surface pl-5 text-left align-bottom")}
+              >
                 Month
               </th>
               <th
@@ -89,13 +125,30 @@ export function YearSheet({ sheet, totals }: { sheet: Sheet; totals: Totals }) {
               <tr
                 key={row.month}
                 className={cn(
-                  "transition-colors hover:bg-hover-row",
+                  "group transition-colors hover:bg-hover-row",
                   i < sheet.months.length - 1 && "border-b border-line-5",
                 )}
               >
-                <th scope="row" className={cn(td, "pl-5 text-left font-medium")}>
-                  <Link href={`/month/${sheet.year}/${row.month}`} className="text-ink hover:text-brand">
+                {/* Stays put while the figures scroll sideways on a phone, so a
+                 * row never loses its month. */}
+                <th
+                  scope="row"
+                  className={cn(td, "sticky left-0 z-10 bg-surface py-0 pl-5 text-left font-medium")}
+                >
+                  <Link
+                    href={`/month/${sheet.year}/${row.month}`}
+                    className={cn(
+                      "flex min-h-11 items-center gap-1.5 hover:text-brand",
+                      row.month === currentMonth ? "text-brand-deep" : "text-ink",
+                    )}
+                  >
                     {MONTH_NAMES[row.month - 1]}
+                    {row.month === currentMonth ? (
+                      <span className="rounded-full bg-brand-tint px-1.5 py-px text-[10.5px] font-semibold text-brand-deep">
+                        now
+                      </span>
+                    ) : null}
+                    <ChevronRightIcon className="size-3 text-chevron transition-colors group-hover:text-brand" />
                   </Link>
                 </th>
 
@@ -130,7 +183,7 @@ export function YearSheet({ sheet, totals }: { sheet: Sheet; totals: Totals }) {
 
           <tfoot>
             <tr>
-              <th scope="row" className={cn(footTd, "pl-5 text-left font-semibold")}>
+              <th scope="row" className={cn(footTd, "sticky left-0 z-10 bg-surface pl-5 text-left font-semibold")}>
                 Total individual
               </th>
               {sheet.billTypes.map((bill, i) => (

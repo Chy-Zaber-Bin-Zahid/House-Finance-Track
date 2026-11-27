@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMe, useSetEntry } from "@/components/hooks";
 import { useQuery } from "@tanstack/react-query";
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { StatusToggle } from "@/components/status-toggle";
 import { ButtonLink, Card, Field, Loading, Notice, PageHeading, Select, TextLink } from "@/components/ui";
 import { api, ApiError, type Cell, type EntryStatus, type MonthRow } from "@/lib/api";
@@ -51,11 +52,17 @@ export function MonthScreen({ year, month }: { year: number; month: number }) {
     );
   }
 
+  const prev = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
+  const next = month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 };
   const rentTotal = monthRentTotal(data.cells);
   const billTotal = monthBillTotal(data.cells);
 
   return (
     <section aria-label="One month">
+      <ButtonLink href="/" className="mb-5">
+        <ChevronLeftIcon className="size-3.5" />
+        Overview
+      </ButtonLink>
       <PageHeading
         title={`${MONTH_NAMES[month - 1]} ${year}`}
         subtitle={
@@ -64,7 +71,17 @@ export function MonthScreen({ year, month }: { year: number; month: number }) {
             : `${formatAmount(rentTotal, currency)} in, ${formatAmount(billTotal, currency)} out — ${formatAmount(rentTotal - billTotal, currency)} left over.`
         }
         actions={
+          /* Previous and next, either side of the picker: stepping through
+           * months is the usual way through this screen, and it used to take
+           * a dropdown each time. */
           <>
+            <ButtonLink
+              href={`/month/${prev.year}/${prev.month}`}
+              aria-label={`Previous month, ${MONTH_NAMES[prev.month - 1]} ${prev.year}`}
+            >
+              <ChevronLeftIcon className="size-3.5" />
+              <span className="hidden sm:inline">{MONTH_NAMES[prev.month - 1].slice(0, 3)}</span>
+            </ButtonLink>
             <label className="sr-only" htmlFor="month-picker">
               Pick a month
             </label>
@@ -82,7 +99,13 @@ export function MonthScreen({ year, month }: { year: number; month: number }) {
                 </option>
               ))}
             </Select>
-            <ButtonLink href="/">Back to the year</ButtonLink>
+            <ButtonLink
+              href={`/month/${next.year}/${next.month}`}
+              aria-label={`Next month, ${MONTH_NAMES[next.month - 1]} ${next.year}`}
+            >
+              <span className="hidden sm:inline">{MONTH_NAMES[next.month - 1].slice(0, 3)}</span>
+              <ChevronRightIcon className="size-3.5" />
+            </ButtonLink>
           </>
         }
       />

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useCreateTenant, useMe, useTenancies, useTenants } from "@/components/hooks";
 import { ChevronRightIcon, PlusIcon } from "@/components/icons";
-import { Button, Card, Empty, Field, Label, Loading, Notice, PageHeading } from "@/components/ui";
+import { Button, Card, Empty, Field, Label, Loading, Notice, PageHeading, Pill } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { countLabel, initialsOf } from "@/lib/format";
 import { ApiError } from "@/lib/api";
@@ -102,6 +102,10 @@ export function TenantsScreen() {
                             {initialsOf(tenant.name)}
                           </span>
                           {tenant.name}
+                          {/* A tenant the sheet import had to make up a name for. */}
+                          {/ tenant from [A-Z][a-z]{2} \d{4}$/.test(tenant.name) ? (
+                            <Pill className="bg-amber-tint text-amber-ink">Needs a real name</Pill>
+                          ) : null}
                         </Link>
                       </th>
                       <td className={cn(td, "text-muted")}>{tenant.phone || "—"}</td>

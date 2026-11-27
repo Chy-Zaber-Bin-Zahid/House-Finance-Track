@@ -5,14 +5,15 @@ import { useState } from "react";
 import { useMe, useSheet, useUnlockYear } from "@/components/hooks";
 import { useViewState } from "@/components/view-state";
 import { Button, ButtonLink, Card, Loading, Notice, PageHeading, Select, TextLink } from "@/components/ui";
+import { Attention } from "@/components/attention";
 import { YearByYear } from "@/components/year-by-year";
 import { YearOverview } from "@/components/year-overview";
 import { YearSheet } from "@/components/year-sheet";
 import { HOUSE_CONFIG } from "@/lib/config";
 import { downloadCsv, sheetToCsv } from "@/lib/export";
 import { formatAmount } from "@/lib/format";
-import { unpaidCounts, unpaidSummary } from "@/lib/sheet";
 import { ApiError } from "@/lib/api";
+import { MONTH_NAMES } from "@/lib/seed";
 
 export function YearScreen() {
   const year = useViewState((s) => s.year);
@@ -45,14 +46,20 @@ export function YearScreen() {
   }
 
   const { sheet, totals, years, currentYear } = data;
-  const left = unpaidCounts(sheet);
+  /* The running year is judged up to this month; a finished one in full. */
+  const currentMonth = year === currentYear ? new Date().getMonth() + 1 : null;
+  const throughMonth = year < currentYear ? 12 : currentMonth;
   const offered = [...new Set([currentYear, ...years, year])].sort((a, b) => b - a);
 
   return (
     <section aria-label="The year">
       <PageHeading
-        title={`Bills and rent, ${year}`}
-        subtitle={`You kept ${formatAmount(totals.kept, currency)} this year. ${unpaidSummary(left)}`}
+        title={`Overview, ${year}`}
+        subtitle={
+          year === currentYear
+            ? "Rent in, bills out and what you kept — this year so far."
+            : `Rent in, bills out and what you kept in ${year}.`
+        }
         actions={
           <>
             <label className="sr-only" htmlFor="year-picker">
@@ -78,7 +85,7 @@ export function YearScreen() {
               variant="primary"
               href={`/month/${year}/${isCurrent ? new Date().getMonth() + 1 : 1}`}
             >
-              Fill in a month
+              {isCurrent ? `Record ${MONTH_NAMES[new Date().getMonth()]}` : "Open a month"}
             </ButtonLink>
           </>
         }
@@ -122,12 +129,15 @@ export function YearScreen() {
         </div>
       ) : null}
 
+      {throughMonth ? <Attention sheet={sheet} throughMonth={throughMonth} /> : null}
+
       <YearOverview
         sheet={sheet}
         totals={totals}
         comparison={data.history.find((h) => h.year === year) ?? null}
+        currentMonth={currentMonth}
       />
-      <YearSheet sheet={sheet} totals={totals} />
+      <YearSheet sheet={sheet} totals={totals} currentMonth={currentMonth} />
 
       {sheet.units.length === 0 && sheet.billTypes.length === 0 ? (
         <Card className="mt-4 px-5 py-6">
@@ -139,7 +149,6 @@ export function YearScreen() {
         </Card>
       ) : null}
 
-      <p className="mt-4 text-[13px] text-muted-2">Click a month, or a bar, to fill it in.</p>
 
       {data.history.length > 1 ? (
         <YearByYear

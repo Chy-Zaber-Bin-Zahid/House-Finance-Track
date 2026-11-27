@@ -105,3 +105,53 @@ export function periodLabel(year: number, throughMonth: number): string {
   if (throughMonth === 1) return `Jan ${year}`;
   return `Jan–${SHORT_MONTHS[throughMonth - 1]} ${year}`;
 }
+
+/**
+ * A y-axis that ends on a round number: the smallest of 1, 2, 2.5, 5 × 10ⁿ
+ * steps that covers `max` in at most four intervals.
+ */
+export function niceScale(max: number): { max: number; ticks: number[] } {
+  if (max <= 0) return { max: 1, ticks: [0, 1] };
+  const rough = max / 4;
+  const power = Math.pow(10, Math.floor(Math.log10(rough)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= rough) ?? 10 * power;
+  const top = Math.ceil(max / step) * step;
+  const ticks: number[] = [];
+  for (let v = 0; v <= top + step / 2; v += step) ticks.push(Math.round(v));
+  return { max: top, ticks };
+}
+
+/** 12,500 → "12.5k", for axis labels where the full figure will not fit. */
+export function compactAmount(value: number): string {
+  if (value >= 100_000) return `${+(value / 100_000).toFixed(value % 100_000 === 0 ? 0 : 1)}L`;
+  if (value >= 1_000) return `${+(value / 1_000).toFixed(value % 1_000 === 0 ? 0 : 1)}k`;
+  return String(value);
+}
+
+export type OpenMonth = { month: number; pending: string[]; upcoming: string[] };
+
+/**
+ * What is still unpaid in each month up to `throughMonth`, by name — the list
+ * behind "what do I need to do". A unit nobody was renting owes nothing.
+ */
+export function openMonths(sheet: Sheet, throughMonth: number): OpenMonth[] {
+  const out: OpenMonth[] = [];
+  for (const row of sheet.months) {
+    if (row.month > throughMonth) continue;
+    const entry: OpenMonth = { month: row.month, pending: [], upcoming: [] };
+    for (const bill of sheet.billTypes) {
+      const cell = row.bills[bill.id];
+      if (!cell || cell.status === "paid") continue;
+      /* A retired bill with nothing recorded is not something left to do. */
+      if (!bill.active && cell.amount === 0) continue;
+      entry[cell.status].push(bill.name);
+    }
+    for (const unit of sheet.units) {
+      const cell = row.rent[unit.id];
+      if (!cell || cell.tenantName === null || cell.status === "paid") continue;
+      entry[cell.status].push(`${unit.label} rent`);
+    }
+    if (entry.pending.length + entry.upcoming.length > 0) out.push(entry);
+  }
+  return out;
+}

@@ -172,12 +172,12 @@ function BillRow({
             maxLength={60}
             onChange={(e) => setDraft(e.target.value)}
           />
-          <Button type="submit" variant="primary" className="px-3 py-1.5 text-[13px]" disabled={busy}>
+          <Button type="submit" variant="primary" size="sm" disabled={busy}>
             Save
           </Button>
           <Button
             type="button"
-            className="px-3 py-1.5 text-[13px]"
+            size="sm"
             onClick={() => {
               setDraft(bill.name);
               setEditing(false);
@@ -195,7 +195,7 @@ function BillRow({
             <span className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
               Remove {bill.name} for good?
               <Button
-                className="px-3 py-1.5 text-[13px]"
+                size="sm"
                 disabled={busy}
                 onClick={() =>
                   void run(() => remove.mutateAsync(bill.id), "Could not remove that bill.").finally(() =>
@@ -205,17 +205,17 @@ function BillRow({
               >
                 Remove
               </Button>
-              <Button className="px-3 py-1.5 text-[13px]" onClick={() => setConfirming(false)}>
+              <Button size="sm" onClick={() => setConfirming(false)}>
                 Keep it
               </Button>
             </span>
           ) : (
             <span className="flex flex-wrap items-center gap-2">
-              <Button className="px-3 py-1.5 text-[13px]" disabled={busy} onClick={() => setEditing(true)}>
+              <Button size="sm" disabled={busy} onClick={() => setEditing(true)}>
                 Rename
               </Button>
               <Button
-                className="px-3 py-1.5 text-[13px]"
+                size="sm"
                 disabled={busy}
                 onClick={() =>
                   void run(
@@ -227,7 +227,7 @@ function BillRow({
                 {bill.active ? "Retire" : "Bring back"}
               </Button>
               <Button
-                className="px-3 py-1.5 text-[13px] text-muted"
+                size="sm" className="text-muted"
                 disabled={busy}
                 onClick={() => setConfirming(true)}
               >

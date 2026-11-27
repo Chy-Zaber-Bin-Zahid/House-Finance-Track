@@ -164,14 +164,14 @@ export function DocumentPanel({
                 </div>
               </div>
               <Button
-                className="px-3 py-1.5 text-[13px]"
+                size="sm"
                 onClick={() => window.open(`/api/files/${doc.id}`, "_blank", "noopener")}
               >
                 Open
               </Button>
               {editable ? (
                 <Button
-                  className="px-3 py-1.5 text-[13px] text-muted"
+                  size="sm" className="text-muted"
                   disabled={busy}
                   onClick={() => remove(doc.id)}
                 >

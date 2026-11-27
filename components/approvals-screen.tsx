@@ -149,7 +149,7 @@ export function ApprovalsScreen() {
                             </Select>
                             <Button
                               variant="primary"
-                              className="px-3 py-1.5 text-[13px]"
+                              size="sm"
                               disabled={busy === row.id}
                               onClick={() =>
                                 act(
@@ -162,7 +162,7 @@ export function ApprovalsScreen() {
                               Approve
                             </Button>
                             <Button
-                              className="px-3 py-1.5 text-[13px] text-muted"
+                              size="sm" className="text-muted"
                               disabled={busy === row.id}
                               onClick={() =>
                                 act(row.id, { action: "reject" }, `${row.email} was not approved.`)
@@ -173,7 +173,7 @@ export function ApprovalsScreen() {
                           </>
                         ) : row.status === "approved" ? (
                           <Button
-                            className="px-3 py-1.5 text-[13px]"
+                            size="sm"
                             disabled={busy === row.id}
                             onClick={() =>
                               act(
@@ -192,7 +192,7 @@ export function ApprovalsScreen() {
                           </Button>
                         ) : (
                           <Button
-                            className="px-3 py-1.5 text-[13px]"
+                            size="sm"
                             disabled={busy === row.id}
                             onClick={() =>
                               act(
