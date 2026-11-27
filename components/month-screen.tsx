@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useMe, useSetEntry } from "@/components/hooks";
 import { useQuery } from "@tanstack/react-query";
 import { StatusToggle } from "@/components/status-toggle";
-import { ButtonLink, Card, Field, Loading, Notice, PageHeading, Select } from "@/components/ui";
+import { ButtonLink, Card, Field, Loading, Notice, PageHeading, Select, TextLink } from "@/components/ui";
 import { api, ApiError, type Cell, type EntryStatus, type MonthRow } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { HOUSE_CONFIG } from "@/lib/config";
@@ -111,6 +111,11 @@ export function MonthScreen({ year, month }: { year: number; month: number }) {
         <Card className="px-[22px] pt-[19px] pb-[21px]">
           <div className="mb-3.5 flex items-baseline gap-2.5">
             <h2 className="text-[17px] font-semibold">Bills</h2>
+            {canEdit ? (
+              <TextLink href="/#bills" className="text-[13px]">
+                Add a bill
+              </TextLink>
+            ) : null}
             <span className="num ml-auto text-[18px] font-semibold sm:text-[21px]">
               {formatAmount(billTotal, currency)}
             </span>

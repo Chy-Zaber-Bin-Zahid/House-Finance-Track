@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
   type AuditPage,
+  type BillType,
   type EntryStatus,
   type Role,
   type SheetResponse,
@@ -165,12 +166,23 @@ export function useCorrectRent() {
   });
 }
 
+/** Every bill type, retired ones included, for the screen that manages them. */
+export function useBillTypes() {
+  return useQuery({
+    queryKey: ["billTypes"],
+    queryFn: () => api<{ billTypes: BillType[] }>("/api/bill-types"),
+  });
+}
+
+/* A bill type changes what the year sheet and every month screen show. */
+const BILL_VIEWS = ["sheet", "billTypes", "month"] as const;
+
 export function useCreateBillType() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (body: { name: string }) =>
       api("/api/bill-types", { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: () => invalidate("sheet", "billTypes"),
+    onSuccess: () => invalidate(...BILL_VIEWS),
   });
 }
 
@@ -179,7 +191,24 @@ export function useSetBillTypeActive() {
   return useMutation({
     mutationFn: ({ id, active }: { id: number; active: boolean }) =>
       api(`/api/bill-types/${id}`, { method: "PATCH", body: JSON.stringify({ active }) }),
-    onSuccess: () => invalidate("sheet", "billTypes"),
+    onSuccess: () => invalidate(...BILL_VIEWS),
+  });
+}
+
+export function useRenameBillType() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, name }: { id: number; name: string }) =>
+      api(`/api/bill-types/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+    onSuccess: () => invalidate(...BILL_VIEWS),
+  });
+}
+
+export function useDeleteBillType() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (id: number) => api(`/api/bill-types/${id}`, { method: "DELETE" }),
+    onSuccess: () => invalidate(...BILL_VIEWS),
   });
 }
 
