@@ -129,7 +129,7 @@ apart from the example.
 | `DATABASE_URL_UNPOOLED` | on Neon | The **direct** connection string. Migrations use it in preference to `DATABASE_URL`, because schema changes do not belong behind a pooler. |
 | `DB_PORT` | no | Port the compose service publishes on. Defaults to `5437`, so it does not collide with a Postgres you already run. Keep `DATABASE_URL` in step with it. |
 | `OWNER_EMAIL` | yes | The owner account, created once on first boot. |
-| `OWNER_PASSWORD` | yes | Read only on that first boot. Changing it here afterwards does nothing — change the password in the app. |
+| `OWNER_PASSWORD` | yes | Read only on that first boot. Changing it here afterwards does nothing — change the password in the app: click your email at the top of any page (or **Change password** in the phone menu). |
 | `R2_ACCOUNT_ID` | for files | Cloudflare account id. |
 | `R2_ACCESS_KEY_ID` | for files | Token scoped to one bucket. |
 | `R2_SECRET_ACCESS_KEY` | for files | " |
@@ -363,7 +363,8 @@ it. Files are still only ever *read* through the app, behind the sign-in check.
    used the Neon integration), `OWNER_EMAIL`, `OWNER_PASSWORD`, the four `R2_*` values, and
    `TRUSTED_PROXY_HOPS=1`. Do not set `ALLOW_MEMORY_FILES` — on Vercel files kept in memory vanish
    between requests.
-3. Deploy, sign in as the owner, and change the password in the app.
+3. Deploy, sign in as the owner, and change the password in the app — click your email at the top
+   right to reach **Change password**.
 
 The owner account is created on the first start that finds none. Set `OWNER_PASSWORD` to something
 real before that first deploy; changing it in Vercel afterwards does nothing.

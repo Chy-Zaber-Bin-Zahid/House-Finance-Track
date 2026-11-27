@@ -106,7 +106,7 @@ export function AuthForm({
 
       <div className="flex flex-col justify-center px-6 py-12 sm:px-12 lg:px-16">
         <div className="mx-auto w-full max-w-[380px]">
-          <LogoLockup className="mb-7 h-[104px] w-[101px]" />
+          <LogoLockup className="mx-auto mb-7 block h-[104px] w-[101px]" />
 
           <h1 className="mb-1 text-[22px] font-semibold tracking-[-0.02em] sm:text-[26px]">{title}</h1>
           <p className="mb-6 text-sm text-muted">{intro}</p>

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { accounts } from "@/db/schema";
 import { testDb, acquireSuiteLock, releaseSuiteLock, truncateAll } from "@/test/db";
 import type { Database } from "@/db/client";
-import { findByEmail, register, setPassword, signIn } from "./accounts";
+import { changePassword, findByEmail, register, setPassword, signIn } from "./accounts";
 import { MIN_PASSWORD_LENGTH, WeakPassword, hashPassword, verifyPassword } from "./passwords";
 import { clearAllWindows } from "./rate-limit";
 import { verifySession } from "./session";
@@ -163,6 +163,21 @@ describe("changing a password", () => {
     });
     await clearAllWindows(database);
     expect((await signIn(database, "brother@example.com", "a-different-long-password", ADDRESS)).ok).toBe(true);
+  });
+  it("changes it only for someone who knows the current one", async () => {
+    await anApprovedAccount();
+    const account = await findByEmail(database, "brother@example.com");
+    expect(await changePassword(database, account!.id, "not-the-password", "a-new-long-password")).toBe(false);
+    expect(await changePassword(database, account!.id, GOOD, "a-new-long-password")).toBe(true);
+    expect((await signIn(database, "brother@example.com", "a-new-long-password", ADDRESS)).ok).toBe(true);
+  });
+
+  it("refuses a new password shorter than registration allows", async () => {
+    await anApprovedAccount();
+    const account = await findByEmail(database, "brother@example.com");
+    await expect(changePassword(database, account!.id, GOOD, "Short47$")).rejects.toBeInstanceOf(WeakPassword);
+    /* The old one still works: nothing was changed. */
+    expect((await signIn(database, "brother@example.com", GOOD, ADDRESS)).ok).toBe(true);
   });
 });
 

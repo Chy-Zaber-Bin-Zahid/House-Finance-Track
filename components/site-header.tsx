@@ -97,10 +97,15 @@ export function SiteHeader() {
           </div>
           {actor ? (
             <>
-              <span className="hidden text-[13px] text-muted-2 lg:inline">
+              {/* Your own address takes you to your own account: changing the password. */}
+              <Link
+                href="/password"
+                title="Change your password"
+                className="hidden text-[13px] text-muted-2 underline-offset-[3px] hover:text-ink hover:underline lg:inline"
+              >
                 {actor.email}
                 {actor.role === "viewer" ? " · view only" : ""}
-              </span>
+              </Link>
               <button
                 type="button"
                 onClick={signOut}
@@ -143,10 +148,15 @@ export function SiteHeader() {
           </nav>
           {actor ? (
             <div className="flex items-center justify-between gap-4 border-t border-line-7 px-5 py-3.5">
-              <span className="truncate text-[13px] text-muted-2">
-                {actor.email}
-                {actor.role === "viewer" ? " · view only" : ""}
-              </span>
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate text-[13px] text-muted-2">
+                  {actor.email}
+                  {actor.role === "viewer" ? " · view only" : ""}
+                </span>
+                <Link href="/password" className="text-[13px] font-medium text-brand hover:text-brand-hover">
+                  Change password
+                </Link>
+              </div>
               <button
                 type="button"
                 onClick={signOut}

@@ -117,6 +117,9 @@ export async function changePassword(
   current: string,
   next: string,
 ): Promise<boolean> {
+  /* The same floor registration enforces. Without it the change-password
+   * screen was the one way to give an account a five-letter password. */
+  if (next.length < MIN_PASSWORD_LENGTH) throw new WeakPassword();
   const [account] = await db.select().from(accounts).where(eq(accounts.id, accountId)).limit(1);
   if (!account || !(await verifyPassword(account.passwordHash, current))) return false;
   await setPassword(db, accountId, next);
