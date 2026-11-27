@@ -6,10 +6,22 @@ import { Card } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { HOUSE_CONFIG } from "@/lib/config";
 import { formatAmount } from "@/lib/format";
-import type { Sheet, Totals } from "@/lib/api";
-import { chartBars } from "@/lib/sheet";
+import type { Sheet, Totals, YearOnYear } from "@/lib/api";
+import { ChangeBadge } from "@/components/change-badge";
+import { chartBars, periodLabel } from "@/lib/sheet";
 
-function Stat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
+function Stat({
+  label,
+  value,
+  accent = false,
+  extra,
+}: {
+  label: string;
+  value: string;
+  accent?: boolean;
+  /** Under the figure: how it moved from the year before. */
+  extra?: React.ReactNode;
+}) {
   return (
     <div>
       <div className="mb-[5px] text-[12.5px] font-medium text-muted">{label}</div>
@@ -21,6 +33,7 @@ function Stat({ label, value, accent = false }: { label: string; value: string; 
       >
         {value}
       </div>
+      {extra ? <div className="mt-2">{extra}</div> : null}
     </div>
   );
 }
@@ -42,7 +55,33 @@ function Readout({ tone, label, value }: { tone: string; label: string; value: s
   );
 }
 
-export function YearOverview({ sheet, totals }: { sheet: Sheet; totals: Totals }) {
+/** "+৳123,400 · +107%" against the year before, or nothing in a first year. */
+function badge(comparison: YearOnYear | null | undefined, key: keyof Totals, goodWhen: "up" | "down") {
+  if (!comparison?.previous) return null;
+  const against = periodLabel(comparison.year - 1, comparison.throughMonth);
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <ChangeBadge
+        now={comparison.totals[key]}
+        before={comparison.previous[key]}
+        goodWhen={goodWhen}
+        against={against}
+      />
+      <span className="text-[12px] text-muted-2">vs {against}</span>
+    </span>
+  );
+}
+
+export function YearOverview({
+  sheet,
+  totals,
+  comparison,
+}: {
+  sheet: Sheet;
+  totals: Totals;
+  /** This year beside the one before, when the one before has figures. */
+  comparison?: YearOnYear | null;
+}) {
   const router = useRouter();
   const currency = HOUSE_CONFIG.currency;
   const bars = chartBars(sheet);
@@ -52,11 +91,24 @@ export function YearOverview({ sheet, totals }: { sheet: Sheet; totals: Totals }
   return (
     <Card className="mb-6 px-6 pt-[22px] pb-5">
       <div className="mb-[22px] flex flex-wrap items-start gap-[26px]">
-        <Stat label="Rent collected" value={formatAmount(totals.rent, currency)} />
+        <Stat
+          label="Rent collected"
+          value={formatAmount(totals.rent, currency)}
+          extra={badge(comparison, "rent", "up")}
+        />
         <div className="hidden w-px self-stretch bg-line-9 sm:block" />
-        <Stat label="Bills paid" value={formatAmount(totals.bills, currency)} />
+        <Stat
+          label="Bills paid"
+          value={formatAmount(totals.bills, currency)}
+          extra={badge(comparison, "bills", "down")}
+        />
         <div className="hidden w-px self-stretch bg-line-9 sm:block" />
-        <Stat label="You kept" value={formatAmount(totals.kept, currency)} accent />
+        <Stat
+          label="You kept"
+          value={formatAmount(totals.kept, currency)}
+          accent
+          extra={badge(comparison, "kept", "up")}
+        />
         <div className="ml-auto flex items-center gap-4 pt-5 text-[12.5px] text-muted">
           <span className="flex items-center gap-[7px]">
             <i aria-hidden="true" className="block size-2.5 rounded-[3px] bg-brand" />

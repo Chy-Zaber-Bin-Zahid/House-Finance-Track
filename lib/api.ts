@@ -50,6 +50,18 @@ export type SheetResponse = {
   years: number[];
   /** Decided by the server's clock, not the browser's. */
   currentYear: number;
+  /** Every year with figures, oldest first, each beside the one before. */
+  history: YearOnYear[];
+};
+
+export type YearOnYear = {
+  year: number;
+  /** The year still running: its figures and comparison stop at `throughMonth`. */
+  partial: boolean;
+  throughMonth: number;
+  totals: Totals;
+  /** The year before over the same months, or null when it holds nothing. */
+  previous: Totals | null;
 };
 
 export type MonthRef = { year: number; month: number };

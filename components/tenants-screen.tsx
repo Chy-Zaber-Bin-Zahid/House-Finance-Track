@@ -67,7 +67,7 @@ export function TenantsScreen() {
         {tenantList.length === 0 ? (
           <Empty>No tenants on file yet.</Empty>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
                 <tr>

@@ -101,7 +101,7 @@ export function AuditScreen() {
               : "Nothing recorded yet. Changes made from here on will appear."}
           </Empty>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
                 <tr>

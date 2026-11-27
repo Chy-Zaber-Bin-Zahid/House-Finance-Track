@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useMe, useSheet, useUnlockYear } from "@/components/hooks";
 import { useViewState } from "@/components/view-state";
 import { Button, ButtonLink, Card, Loading, Notice, PageHeading, Select, TextLink } from "@/components/ui";
+import { YearByYear } from "@/components/year-by-year";
 import { YearOverview } from "@/components/year-overview";
 import { YearSheet } from "@/components/year-sheet";
 import { HOUSE_CONFIG } from "@/lib/config";
@@ -121,7 +122,11 @@ export function YearScreen() {
         </div>
       ) : null}
 
-      <YearOverview sheet={sheet} totals={totals} />
+      <YearOverview
+        sheet={sheet}
+        totals={totals}
+        comparison={data.history.find((h) => h.year === year) ?? null}
+      />
       <YearSheet sheet={sheet} totals={totals} />
 
       {sheet.units.length === 0 && sheet.billTypes.length === 0 ? (
@@ -135,6 +140,17 @@ export function YearScreen() {
       ) : null}
 
       <p className="mt-4 text-[13px] text-muted-2">Click a month, or a bar, to fill it in.</p>
+
+      {data.history.length > 1 ? (
+        <YearByYear
+          history={data.history}
+          selected={year}
+          onSelect={(picked) => {
+            setYear(picked);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        />
+      ) : null}
 
     </section>
   );

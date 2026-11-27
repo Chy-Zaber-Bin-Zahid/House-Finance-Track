@@ -10,6 +10,8 @@ import {
   unitTotal,
   unpaidCounts,
   unpaidSummary,
+  change,
+  periodLabel,
 } from "@/lib/sheet";
 
 const water = { id: 1, name: "Water", active: true };
@@ -118,5 +120,23 @@ describe("the export", () => {
     const last = lines[13].split(",");
     expect(Number(last[2])).toBe(1080 * 12);
     expect(Number(last[6])).toBe(11_000 * 12);
+  });
+});
+
+describe("year against year", () => {
+  it("measures a rise, a fall and no change", () => {
+    expect(change(238_500, 115_100)).toEqual({ amount: 123_400, percent: 107, direction: "up" });
+    expect(change(4_014, 5_093)).toEqual({ amount: -1_079, percent: -21, direction: "down" });
+    expect(change(1_080, 1_080)).toEqual({ amount: 0, percent: 0, direction: "same" });
+  });
+
+  it("gives no percentage against a year that had nothing", () => {
+    expect(change(5_000, 0)).toEqual({ amount: 5_000, percent: null, direction: "up" });
+  });
+
+  it("names the stretch being compared", () => {
+    expect(periodLabel(2025, 12)).toBe("2025");
+    expect(periodLabel(2025, 11)).toBe("Jan–Nov 2025");
+    expect(periodLabel(2025, 1)).toBe("Jan 2025");
   });
 });

@@ -78,3 +78,30 @@ export function chartBars(sheet: Sheet): ChartBar[] {
 export function showsTick(cell: { amount: number; status: string }): boolean {
   return cell.status === "paid" && cell.amount > 0;
 }
+
+export type Change = {
+  /** now − before, in taka. */
+  amount: number;
+  /** The change as a whole-number percentage of `before`; null when `before` was zero. */
+  percent: number | null;
+  direction: "up" | "down" | "same";
+};
+
+/** How far a figure moved from the year before. */
+export function change(now: number, before: number): Change {
+  const amount = now - before;
+  return {
+    amount,
+    percent: before === 0 ? null : Math.round((amount / Math.abs(before)) * 100),
+    direction: amount > 0 ? "up" : amount < 0 ? "down" : "same",
+  };
+}
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2025", or "Jan–Nov 2025" when only part of the year is being compared. */
+export function periodLabel(year: number, throughMonth: number): string {
+  if (throughMonth >= 12) return String(year);
+  if (throughMonth === 1) return `Jan ${year}`;
+  return `Jan–${SHORT_MONTHS[throughMonth - 1]} ${year}`;
+}

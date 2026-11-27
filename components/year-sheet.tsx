@@ -24,7 +24,7 @@ export function YearSheet({ sheet, totals }: { sheet: Sheet; totals: Totals }) {
 
   return (
     <Card className="overflow-hidden p-0">
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[1020px] border-collapse">
           <caption className="sr-only">
             Bills paid and rent collected for every month of {sheet.year}

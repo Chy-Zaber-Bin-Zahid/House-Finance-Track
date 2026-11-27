@@ -225,6 +225,71 @@ export async function yearTotals(db: Database, year: number) {
   return { rent: rent.total, bills: bill.total, kept: rent.total - bill.total };
 }
 
+export type YearTotals = { rent: number; bills: number; kept: number };
+
+/** Rent and bills summed per year, over January to `throughMonth` when given. */
+async function totalsPerYear(db: Database, throughMonth?: number): Promise<Map<number, YearTotals>> {
+  const rentFilter = throughMonth ? sql`${rentEntries.month} <= ${throughMonth}` : undefined;
+  const billFilter = throughMonth ? sql`${billEntries.month} <= ${throughMonth}` : undefined;
+  const [rent, bills] = await Promise.all([
+    db
+      .select({ year: rentEntries.year, total: sql<number>`coalesce(sum(${rentEntries.amount}), 0)::int` })
+      .from(rentEntries)
+      .where(rentFilter)
+      .groupBy(rentEntries.year),
+    db
+      .select({ year: billEntries.year, total: sql<number>`coalesce(sum(${billEntries.amount}), 0)::int` })
+      .from(billEntries)
+      .where(billFilter)
+      .groupBy(billEntries.year),
+  ]);
+  const out = new Map<number, YearTotals>();
+  const row = (year: number) => out.get(year) ?? out.set(year, { rent: 0, bills: 0, kept: 0 }).get(year)!;
+  for (const r of rent) row(r.year).rent = r.total;
+  for (const b of bills) row(b.year).bills = b.total;
+  for (const t of out.values()) t.kept = t.rent - t.bills;
+  return out;
+}
+
+export type YearOnYear = {
+  year: number;
+  /** The year still running: its figures and its comparison stop at `throughMonth`. */
+  partial: boolean;
+  throughMonth: number;
+  totals: YearTotals;
+  /** The year before, over the same months, or null when it holds nothing. */
+  previous: YearTotals | null;
+};
+
+/**
+ * Every year with figures, oldest first, each beside the year before it.
+ *
+ * A finished year is compared with the whole of the year before. The year
+ * still running is compared with the same months of the year before — its
+ * January to November against the previous January to November — because a
+ * year that has eleven months in it set against one that has twelve always
+ * looks like a fall.
+ */
+export async function yearOnYear(db: Database, now: Date = new Date()): Promise<YearOnYear[]> {
+  const thisYear = now.getFullYear();
+  const thisMonth = now.getMonth() + 1;
+  const [whole, soFar] = await Promise.all([totalsPerYear(db), totalsPerYear(db, thisMonth)]);
+
+  return [...whole.keys()]
+    .sort((a, b) => a - b)
+    .map((year) => {
+      const partial = year === thisYear;
+      const source = partial ? soFar : whole;
+      return {
+        year,
+        partial,
+        throughMonth: partial ? thisMonth : 12,
+        totals: source.get(year) ?? { rent: 0, bills: 0, kept: 0 },
+        previous: source.get(year - 1) ?? null,
+      };
+    });
+}
+
 /** Which years hold any data, so the app can offer them. */
 export async function yearsWithData(db: Database): Promise<number[]> {
   const rent = await db.selectDistinct({ year: rentEntries.year }).from(rentEntries);

@@ -93,7 +93,7 @@ export function ApprovalsScreen() {
             Nobody has asked for access yet. Send them the sign-in page and they can ask from there.
           </Empty>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
                 <tr>

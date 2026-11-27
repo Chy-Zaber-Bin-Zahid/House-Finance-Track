@@ -137,7 +137,7 @@ export function UnitsScreen() {
         {unitList.length === 0 ? (
           <Empty>No units yet. A unit is the room; add one and then assign a tenant to it.</Empty>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
                 <tr>

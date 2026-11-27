@@ -15,6 +15,7 @@ import {
   tenanciesForMonth,
   yearSheet,
   yearsWithData,
+  yearOnYear,
   yearTotals,
 } from "./ledger";
 import { changeRentFrom, createTenancy, createTenant, createUnit, endTenancy } from "./property";
@@ -222,5 +223,47 @@ describe("the sheet marks a unit that changed hands", () => {
      * must not claim the unit changed hands. */
     const sheet = await yearSheet(database, 2026);
     expect(sheet.handovers).toEqual([]);
+  });
+});
+
+describe("year against year", () => {
+  it("compares a finished year with the whole year before it", async () => {
+    const gas = await createBillType(database, "Gas");
+    for (let month = 1; month <= 12; month += 1) {
+      await setBillAmount(database, gas.id, 2024, month, { amount: 1000, status: "paid" });
+      await setBillAmount(database, gas.id, 2025, month, { amount: 1100, status: "paid" });
+    }
+    const rows = await yearOnYear(database, new Date("2026-11-27T12:00:00Z"));
+    const y2025 = rows.find((r) => r.year === 2025)!;
+    expect(y2025).toMatchObject({ partial: false, throughMonth: 12 });
+    expect(y2025.totals.bills).toBe(13_200);
+    expect(y2025.previous?.bills).toBe(12_000);
+    expect(rows.find((r) => r.year === 2024)!.previous).toBeNull();
+  });
+
+  it("compares the running year with the same months of the year before", async () => {
+    const unit = await createUnit(database, "B1", "ground");
+    const tenant = await createTenant(database, "Kamal");
+    const tenancy = await createTenancy(database, {
+      unitId: unit.id,
+      tenantId: tenant.id,
+      start: { year: 2025, month: 1 },
+      end: null,
+      expectedRent: 11_000,
+    });
+    for (let month = 1; month <= 12; month += 1) {
+      await setRentAmount(database, tenancy.id, 2025, month, { amount: 11_000, status: "paid" });
+    }
+    for (let month = 1; month <= 11; month += 1) {
+      await setRentAmount(database, tenancy.id, 2026, month, { amount: 11_500, status: "paid" });
+    }
+
+    const rows = await yearOnYear(database, new Date("2026-11-27T12:00:00Z"));
+    const y2026 = rows.find((r) => r.year === 2026)!;
+    expect(y2026).toMatchObject({ partial: true, throughMonth: 11 });
+    expect(y2026.totals.rent).toBe(11 * 11_500);
+    /* January to November of 2025, not all twelve months of it. */
+    expect(y2026.previous?.rent).toBe(11 * 11_000);
+    expect(y2026.totals.kept).toBe(y2026.totals.rent - y2026.totals.bills);
   });
 });
