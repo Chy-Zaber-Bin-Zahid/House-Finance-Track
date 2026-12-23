@@ -43,6 +43,13 @@
       "when": 1795713606363,
       "tag": "0005_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798006084055,
+      "tag": "0006_bill_months",
+      "breakpoints": true
     }
   ]
 }

@@ -27,6 +27,10 @@ want a record of who changed what. Everything lives on your own server and your 
   until someone deliberately unlocks it, and the unlock belongs to that one browser session.
 - **Paid, pending, upcoming.** Every figure carries the same three statuses as the owner's sheet:
   paid is settled, pending is billed and owed now, upcoming is not due yet.
+- **A bill is for the months you choose.** From one month on, only the months you tick, or every month
+  including the previous ones. Only those are ever shown as still to record, and it can be changed later.
+- **Two ways to fill it in.** A month at a time, or one bill or unit for all twelve months on one page —
+  with one amount for every empty month, when it is the same each time.
 - **Tenant files.** Photos and documents (PDF, Word, images) go to object storage, are served only
   through the app behind an access check, and are removed from the bucket when they are deleted or
   replaced.

@@ -42,8 +42,8 @@ export function YearSheet({
           <h2 className="text-[15px] font-semibold">The sheet</h2>
           <p className="text-[12.5px] text-muted">
             Every month of {sheet.year}.{" "}
-            <span className="lg:hidden">Tap a month to see each bill and rent.</span>
-            <span className="hidden lg:inline">Click a month to fill it in.</span>
+            <span className="lg:hidden">Tap a month to see each bill and rent, or Total to fill in one of them for the whole year.</span>
+            <span className="hidden lg:inline">Click a month to fill it in, or a bill or unit to fill in its whole year.</span>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:ml-auto text-[12.5px] text-muted">
@@ -101,7 +101,7 @@ export function YearSheet({
                   scope="col"
                   className={cn(th, "text-right", i === 0 && "border-l border-line-7")}
                 >
-                  {bill.name}
+                  <ColumnLink year={sheet.year} to={`bill/${bill.id}`} name={bill.name} />
                   {!bill.active ? <span className="ml-1 text-muted-2">(retired)</span> : null}
                 </th>
               ))}
@@ -111,7 +111,7 @@ export function YearSheet({
               </th>
               {sheet.units.map((unit) => (
                 <th key={unit.id} scope="col" className={cn(th, "text-right")}>
-                  {unit.label}
+                  <ColumnLink year={sheet.year} to={`unit/${unit.id}`} name={unit.label} />
                   {handoverUnits.has(unit.id) ? (
                     <span
                       title="More than one tenancy this year"
@@ -218,5 +218,18 @@ export function YearSheet({
         </table>
       </div>
     </Card>
+  );
+}
+
+/** A column's heading, which opens that one bill or unit for all twelve months. */
+function ColumnLink({ year, to, name }: { year: number; to: string; name: string }) {
+  return (
+    <Link
+      href={`/fill/${year}/${to}`}
+      title={`Fill in ${name} for all of ${year}`}
+      className="underline decoration-line-22 underline-offset-[3px] hover:text-brand hover:decoration-brand focus-visible:outline-2 focus-visible:outline-brand"
+    >
+      {name}
+    </Link>
   );
 }

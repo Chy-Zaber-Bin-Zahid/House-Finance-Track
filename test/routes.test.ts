@@ -255,3 +255,88 @@ describe("refusals map to the status a client can branch on", () => {
     expect(response.status).toBe(404);
   });
 });
+
+describe("choosing the months a bill is for", () => {
+  const post = async (body: unknown) =>
+    (await import("@/app/api/bill-types/route")).POST(jsonRequest("http://t/api/bill-types", "POST", body));
+  const patch = async (id: number, body: unknown) =>
+    (await import("@/app/api/bill-types/[id]/route")).PATCH(
+      jsonRequest(`http://t/api/bill-types/${id}`, "PATCH", body),
+      params({ id: String(id) }),
+    );
+  const listed = async () => {
+    const { GET } = await import("@/app/api/bill-types/route");
+    return (await (await GET()).json()).billTypes as { id: number; name: string; months: unknown }[];
+  };
+
+  it("keeps the choice made when adding one, and lets it be changed", async () => {
+    await signedInAs("super_admin");
+    const response = await post({ name: "Waste", months: { from: { year: YEAR, month: 12 } } });
+    expect(response.status).toBe(201);
+    const { billType } = await response.json();
+    expect((await listed())[0].months).toEqual({ from: { year: YEAR, month: 12 } });
+
+    expect((await patch(billType.id, { months: { every: true } })).status).toBe(200);
+    expect((await listed())[0].months).toEqual({ every: true });
+  });
+
+  it("refuses a choice with no month in it, and adds nothing", async () => {
+    await signedInAs("super_admin");
+    expect((await post({ name: "Waste", months: { only: [] } })).status).toBe(400);
+    expect(await listed()).toEqual([]);
+  });
+
+  it("refuses a viewer", async () => {
+    await signedInAs("viewer");
+    expect((await patch(1, { months: { every: true } })).status).toBe(403);
+  });
+});
+
+describe("filling in several months at once", () => {
+  const months = (targetId: number, ...list: number[]) =>
+    list.map((month) => ({ targetId, month, amount: 300, status: "paid" }));
+  const post = async (body: unknown) =>
+    (await import("@/app/api/entries/year/route")).POST(jsonRequest("http://t/api/entries/year", "POST", body));
+  const waste = async () => {
+    const { createBillType } = await import("@/data/ledger");
+    return (await createBillType(db as unknown as Parameters<typeof createBillType>[0], "Waste")).id;
+  };
+  const recorded = async (year = YEAR) => {
+    const { yearTotals } = await import("@/data/ledger");
+    return (await yearTotals(db as unknown as Parameters<typeof yearTotals>[0], year)).bills;
+  };
+
+  it("saves them all, and writes one line in the audit log", async () => {
+    const id = await waste();
+    await signedInAs("owner");
+    const response = await post({ kind: "bill", year: YEAR, entries: months(id, 1, 2, 3) });
+    expect(response.status).toBe(200);
+    expect(await recorded()).toBe(900);
+
+    const { auditEvents } = await import("@/db/schema");
+    const lines = await db.select().from(auditEvents);
+    expect(lines.map((line) => [line.subject, line.detail])).toEqual([
+      [`Waste · 3 months of ${YEAR}`, "Jan 300 paid, Feb 300 paid, Mar 300 paid"],
+    ]);
+  });
+
+  it("refuses a viewer, and a locked year", async () => {
+    const id = await waste();
+    await signedInAs("viewer");
+    expect((await post({ kind: "bill", year: YEAR, entries: months(id, 1) })).status).toBe(403);
+    await signedInAs("super_admin");
+    expect((await post({ kind: "bill", year: YEAR - 1, entries: months(id, 1) })).status).toBe(409);
+    expect(await recorded(YEAR - 1)).toBe(0);
+  });
+
+  it("refuses the lot when one month is wrong", async () => {
+    const id = await waste();
+    await signedInAs("super_admin");
+    for (const wrong of [{ month: 13 }, { amount: -5 }, { amount: 1.5 }, { status: "overdue" }, { targetId: "1" }]) {
+      const entries = [...months(id, 1), { ...months(id, 2)[0], ...wrong }];
+      expect((await post({ kind: "bill", year: YEAR, entries })).status).toBe(400);
+    }
+    expect((await post({ kind: "bill", year: YEAR, entries: [] })).status).toBe(400);
+    expect(await recorded()).toBe(0);
+  });
+});

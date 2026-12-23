@@ -26,6 +26,16 @@ describe("AmountCell", () => {
     expect(container.querySelector("i")).toBeNull();
   });
 
+  it("draws a dash, not a zero to fill in, for a month the bill is not for", () => {
+    const { container } = render(
+      <AmountCell cell={{ amount: 0, status: "upcoming", untracked: true }} currency="৳" />,
+    );
+    const cell = within(container);
+    expect(cell.getByText("Not for this month")).toBeDefined();
+    expect(cell.queryByText("0")).toBeNull();
+    expect(container.querySelector("i")).toBeNull();
+  });
+
   it("names a pending cell as pending, not upcoming", () => {
     /* Earlier renders stay mounted in this suite, so look only inside this one. */
     const { container } = render(<AmountCell cell={{ amount: 1_080, status: "pending" }} currency="৳" />);

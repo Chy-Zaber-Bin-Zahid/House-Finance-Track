@@ -35,6 +35,7 @@ export const AUDIT_ACTIONS = {
   "tenancy.rent_changed": "Changed the rent",
   "billType.created": "Added a bill",
   "billType.renamed": "Renamed a bill",
+  "billType.months_changed": "Changed a bill's months",
   "billType.retired": "Retired a bill",
   "billType.restored": "Restored a bill",
   "billType.removed": "Removed a bill",

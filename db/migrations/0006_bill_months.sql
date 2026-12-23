@@ -1,0 +1,1 @@
+ALTER TABLE "bill_types" ADD COLUMN "months" jsonb;

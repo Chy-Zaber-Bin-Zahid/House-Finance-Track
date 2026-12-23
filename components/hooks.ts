@@ -5,6 +5,7 @@ import {
   api,
   type AuditPage,
   type BillType,
+  type ManagedBill,
   type EntryStatus,
   type Role,
   type SheetResponse,
@@ -13,6 +14,7 @@ import {
   type Tenant,
   type Unit,
 } from "@/lib/api";
+import type { BillMonths } from "@/lib/bill-months";
 
 /** Server state, all of it, owned by the query cache. */
 
@@ -21,6 +23,14 @@ export function useSheet(year: number, enabled = true) {
     queryKey: ["sheet", year],
     queryFn: () => api<SheetResponse>(`/api/sheet/${year}`),
     enabled,
+  });
+}
+
+/** The sheet with every bill on it, even one that is for no month of this year. */
+export function useFullSheet(year: number) {
+  return useQuery({
+    queryKey: ["sheet", year, "everyBill"],
+    queryFn: () => api<SheetResponse>(`/api/sheet/${year}?everyBill`),
   });
 }
 
@@ -85,7 +95,21 @@ export function useSetEntry() {
       amount?: number;
       status?: EntryStatus;
     }) => api("/api/entries", { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: () => invalidate("sheet", "month"),
+    /* Where nobody chose a bill's months, its first figure is what sets them. */
+    onSuccess: () => invalidate("sheet", "month", "billTypes"),
+  });
+}
+
+/** Several months of one bill or unit, saved together. */
+export function useSetYearEntries() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (body: {
+      kind: "rent" | "bill";
+      year: number;
+      entries: { targetId: number; month: number; amount: number; status: EntryStatus }[];
+    }) => api("/api/entries/year", { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: () => invalidate("sheet", "month", "billTypes"),
   });
 }
 
@@ -171,7 +195,7 @@ export function useCorrectRent() {
 export function useBillTypes() {
   return useQuery({
     queryKey: ["billTypes"],
-    queryFn: () => api<{ billTypes: BillType[] }>("/api/bill-types"),
+    queryFn: () => api<{ billTypes: ManagedBill[] }>("/api/bill-types"),
   });
 }
 
@@ -181,8 +205,8 @@ const BILL_VIEWS = ["sheet", "billTypes", "month"] as const;
 export function useCreateBillType() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (body: { name: string }) =>
-      api("/api/bill-types", { method: "POST", body: JSON.stringify(body) }),
+    mutationFn: (body: { name: string; months: BillMonths }) =>
+      api<{ billType: BillType }>("/api/bill-types", { method: "POST", body: JSON.stringify(body) }),
     onSuccess: () => invalidate(...BILL_VIEWS),
   });
 }
@@ -201,6 +225,15 @@ export function useRenameBillType() {
   return useMutation({
     mutationFn: ({ id, name }: { id: number; name: string }) =>
       api(`/api/bill-types/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+    onSuccess: () => invalidate(...BILL_VIEWS),
+  });
+}
+
+export function useSetBillTypeMonths() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, months }: { id: number; months: BillMonths }) =>
+      api(`/api/bill-types/${id}`, { method: "PATCH", body: JSON.stringify({ months }) }),
     onSuccess: () => invalidate(...BILL_VIEWS),
   });
 }

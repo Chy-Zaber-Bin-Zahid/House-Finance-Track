@@ -15,6 +15,7 @@ import {
   niceScale,
   compactAmount,
   openMonths,
+  fillRows,
   monthStatus,
   niceDomain,
   runningKept,
@@ -173,6 +174,26 @@ describe("what is left to do", () => {
     ]);
   });
 
+  it("leaves out the months a bill is not for", () => {
+    const started: Sheet = {
+      ...sheet,
+      units: [],
+      billTypes: [gas],
+      months: sheet.months.map((row) => ({
+        ...row,
+        rent: {},
+        bills: {
+          [gas.id]:
+            row.month < 11
+              ? { amount: 0, status: "upcoming" as const, untracked: true as const }
+              : { amount: 0, status: "upcoming" as const },
+        },
+      })),
+    };
+    expect(openMonths(started, 12).map((entry) => entry.month)).toEqual([11, 12]);
+    expect(unpaidCounts(started)).toEqual({ pending: 0, upcoming: 2 });
+  });
+
   it("leaves out a unit nobody was renting", () => {
     const empty: Sheet = {
       ...sheet,
@@ -261,5 +282,36 @@ describe("running total and month marks", () => {
     expect(monthStatus(year, 2)).toBe("upcoming");
     year.months[1].bills[water.id].status = "pending";
     expect(monthStatus(year, 2)).toBe("pending");
+  });
+});
+
+describe("one bill or unit, down the year", () => {
+  const paid = (amount: number) => ({ amount, status: "paid" as const });
+  const none = { amount: 0, status: "upcoming" as const };
+  const column: Sheet = {
+    ...sheet,
+    billTypes: [gas],
+    units: [f1b],
+    months: sheet.months.map(({ month }) => ({
+      month,
+      bills: { [gas.id]: month < 10 ? { ...none, untracked: true as const } : month === 10 ? paid(0) : none },
+      rent: {
+        [f1b.id]: month < 7 ? { ...none, tenantName: null } : { ...none, tenantName: "Anwar", tenancyId: 70 + month, expectedRent: 6000 },
+      },
+    })),
+  };
+
+  it("asks only for the months the bill is for, and takes a zero marked paid as an answer", () => {
+    const rows = fillRows(column, "bill", gas.id);
+    expect(rows).toHaveLength(12);
+    expect(rows.every((row) => row.targetId === gas.id)).toBe(true);
+    expect(rows.filter((row) => row.wanted).map((row) => row.month)).toEqual([10, 11, 12]);
+    expect(rows.filter((row) => row.wanted && row.blank).map((row) => row.month)).toEqual([11, 12]);
+  });
+
+  it("records rent against that month's own tenancy, and leaves alone a month with nobody renting", () => {
+    const rows = fillRows(column, "unit", f1b.id);
+    expect(rows.slice(0, 6).every((row) => row.targetId === null && !row.wanted)).toBe(true);
+    expect(rows[6]).toMatchObject({ month: 7, targetId: 77, expected: 6000, wanted: true, blank: true });
   });
 });

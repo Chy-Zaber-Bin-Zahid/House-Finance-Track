@@ -5,6 +5,7 @@ import {
   customType,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   serial,
@@ -12,6 +13,7 @@ import {
   timestamp,
   unique,
 } from "drizzle-orm/pg-core";
+import type { BillMonths } from "@/lib/bill-months";
 
 /**
  * A tenancy is valid over a span of time, so the database stores a range and
@@ -118,6 +120,12 @@ export const billTypes = pgTable("bill_types", {
   name: text("name").notNull().unique(),
   /** Retiring flips this off; reactivating flips it back on. */
   active: boolean("active").notNull().default(true),
+  /**
+   * The months this bill is for. Null when nobody has chosen — every bill from
+   * before the choice existed, and any the sheet import adds — and then it
+   * counts from the first month it was recorded.
+   */
+  months: jsonb("months").$type<BillMonths>(),
 });
 
 /**

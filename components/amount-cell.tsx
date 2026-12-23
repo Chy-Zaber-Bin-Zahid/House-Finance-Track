@@ -10,7 +10,7 @@ export function AmountCell({
   currency,
   vacant = false,
 }: {
-  cell: { amount: number; status: EntryStatus };
+  cell: { amount: number; status: EntryStatus; untracked?: true };
   currency: string;
   /**
    * A unit nobody was renting that month. It has no tenancy to hold a status,
@@ -20,6 +20,16 @@ export function AmountCell({
    */
   vacant?: boolean;
 }) {
+  /* A month this bill is not for. A dash, not a zero: nothing was paid and nothing is missing. */
+  if (cell.untracked) {
+    return (
+      <span className="text-muted-2">
+        <span aria-hidden="true">–</span>
+        <span className="sr-only">Not for this month</span>
+      </span>
+    );
+  }
+
   return (
     <span className="inline-flex items-center justify-end gap-[7px]">
       {!vacant && showsTick(cell) ? <PaidTickIcon /> : null}

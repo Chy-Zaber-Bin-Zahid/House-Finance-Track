@@ -4,7 +4,7 @@ import { currentYear } from "@/data/guard";
 import { yearOnYear, yearSheet, yearsWithData, yearTotals } from "@/data/ledger";
 import { db } from "@/db/client";
 
-export async function GET(_request: Request, context: { params: Promise<{ year: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ year: string }> }) {
   try {
     requireApproved(await currentActor());
     const year = Number((await context.params).year);
@@ -12,8 +12,10 @@ export async function GET(_request: Request, context: { params: Promise<{ year: 
       return Response.json({ error: "That is not a year." }, { status: 400 });
     }
 
+    /* A bill that is for no month of this year is left out, unless a screen is about to offer it one. */
+    const everyBill = new URL(request.url).searchParams.has("everyBill");
     const [sheet, totals, years, history] = await Promise.all([
-      yearSheet(db, year),
+      yearSheet(db, year, { everyBill }),
       yearTotals(db, year),
       yearsWithData(db),
       yearOnYear(db),

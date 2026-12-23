@@ -56,6 +56,9 @@ export function MonthScreen({ year, month }: { year: number; month: number }) {
   const next = month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 };
   const rentTotal = monthRentTotal(data.cells);
   const billTotal = monthBillTotal(data.cells);
+  /* Bills not for this month are named under the list instead of asked for in it. */
+  const bills = data.billTypes.filter((bill) => !data.cells.bills[bill.id].untracked);
+  const notForMonth = data.billTypes.filter((bill) => bill.active && data.cells.bills[bill.id].untracked);
 
   return (
     <section aria-label="One month">
@@ -130,6 +133,15 @@ export function MonthScreen({ year, month }: { year: number; month: number }) {
         </div>
       ) : null}
 
+      {canEdit && data.billTypes.length > 0 ? (
+        <p className="mb-4 text-[13px] text-muted">
+          Catching up?{" "}
+          <TextLink href={`/fill/${year}/bill/${(notForMonth[0] ?? data.billTypes[0]).id}`}>
+            Fill in one bill or rent for the whole year
+          </TextLink>
+        </p>
+      ) : null}
+
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] items-start gap-6">
         <Card className="px-[22px] pt-[19px] pb-[21px]">
           <div className="mb-3.5 flex items-baseline gap-2.5">
@@ -149,7 +161,7 @@ export function MonthScreen({ year, month }: { year: number; month: number }) {
                 No bill types yet. Add one and it becomes a column on the sheet.
               </p>
             ) : (
-              data.billTypes.map((bill) => (
+              bills.map((bill) => (
                 <EntryRow
                   key={bill.id}
                   label={bill.name}
@@ -179,6 +191,12 @@ export function MonthScreen({ year, month }: { year: number; month: number }) {
               ))
             )}
           </div>
+          {canEdit && notForMonth.length > 0 ? (
+            <p className="mt-4 text-[13px] text-muted-2">
+              Not for this month: {notForMonth.map((bill) => bill.name).join(", ")}.{" "}
+              <TextLink href="/bills">{notForMonth.length === 1 ? "Change its months" : "Change their months"}</TextLink>
+            </p>
+          ) : null}
         </Card>
 
         <Card className="px-[22px] pt-[19px] pb-[21px]">

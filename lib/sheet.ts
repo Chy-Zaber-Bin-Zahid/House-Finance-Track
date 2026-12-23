@@ -1,4 +1,4 @@
-import type { MonthRow, Sheet } from "@/lib/api";
+import type { EntryStatus, MonthRow, Sheet } from "@/lib/api";
 
 /**
  * Pure calculation over what the server sends. The server owns the year and
@@ -32,6 +32,7 @@ export function unpaidCounts(sheet: Sheet): { pending: number; upcoming: number 
   for (const row of sheet.months) {
     const let_ = Object.values(row.rent).filter((cell) => cell.tenantName !== null);
     for (const cell of [...Object.values(row.bills), ...let_]) {
+      if (cell.untracked) continue;
       if (cell.status === "pending") counts.pending += 1;
       if (cell.status === "upcoming") counts.upcoming += 1;
     }
@@ -150,7 +151,8 @@ export type OpenMonth = { month: number; pending: string[]; upcoming: string[] }
 
 /**
  * What is still unpaid in each month up to `throughMonth`, by name — the list
- * behind "what do I need to do". A unit nobody was renting owes nothing.
+ * behind "what do I need to do". A unit nobody was renting owes nothing, and
+ * neither does a bill in a month it is not for.
  */
 export function openMonths(sheet: Sheet, throughMonth: number): OpenMonth[] {
   const out: OpenMonth[] = [];
@@ -159,7 +161,7 @@ export function openMonths(sheet: Sheet, throughMonth: number): OpenMonth[] {
     const entry: OpenMonth = { month: row.month, pending: [], upcoming: [] };
     for (const bill of sheet.billTypes) {
       const cell = row.bills[bill.id];
-      if (!cell || cell.status === "paid") continue;
+      if (!cell || cell.status === "paid" || cell.untracked) continue;
       /* A retired bill with nothing recorded is not something left to do. */
       if (!bill.active && cell.amount === 0) continue;
       entry[cell.status].push(bill.name);
@@ -239,4 +241,42 @@ export function monthStatus(sheet: Sheet, month: number): "paid" | "pending" | "
   const open = openMonths(sheet, month).find((entry) => entry.month === month);
   if (open) return open.pending.length > 0 ? "pending" : "upcoming";
   return monthsWithFigures(sheet).includes(month) ? "paid" : "empty";
+}
+
+export type FillKind = "bill" | "unit";
+
+/** One month of one bill or unit, ready to be typed into. */
+export type FillRow = {
+  month: number;
+  amount: number;
+  status: EntryStatus;
+  /** What a figure is recorded against — the bill, or that month's tenancy. Null when nobody was renting. */
+  targetId: number | null;
+  /** The agreed rent; zero for a bill. */
+  expected: number;
+  /** Nothing recorded. A zero marked paid is not blank: someone said there was nothing to pay. */
+  blank: boolean;
+  /** Asked for: the bill is for this month, or the unit was let. */
+  wanted: boolean;
+};
+
+/** The sheet read down one column instead of along a row. */
+export function fillRows(sheet: Sheet, kind: FillKind, id: number): FillRow[] {
+  return sheet.months.flatMap((row) => {
+    const rent = row.rent[id];
+    const cell = kind === "bill" ? row.bills[id] : rent;
+    if (!cell) return [];
+    const targetId = kind === "bill" ? id : (rent.tenancyId ?? null);
+    return [
+      {
+        month: row.month,
+        amount: cell.amount,
+        status: cell.status,
+        targetId,
+        expected: kind === "bill" ? 0 : (rent.expectedRent ?? 0),
+        blank: cell.amount === 0 && cell.status === "upcoming",
+        wanted: targetId !== null && !cell.untracked,
+      },
+    ];
+  });
 }

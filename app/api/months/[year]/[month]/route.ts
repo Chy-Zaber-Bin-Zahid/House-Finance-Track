@@ -19,7 +19,7 @@ export async function GET(
     const [running, totals, sheet] = await Promise.all([
       tenanciesForMonth(db, year, month),
       monthTotals(db, year, month),
-      yearSheet(db, year),
+      yearSheet(db, year, { everyBill: true }),
     ]);
 
     /* yearSheet already resolved the year's bill types; asking twice ran the

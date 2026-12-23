@@ -3,7 +3,8 @@ import type { Database } from "@/db/client";
 import { billEntries, billTypes, rentEntries, tenancies, tenants, units } from "@/db/schema";
 import { NotFound, StillReferenced } from "./errors";
 import type { EntryStatus } from "@/lib/api";
-import { covers, fromPeriod } from "./period";
+import { isForMonth, type BillMonths } from "@/lib/bill-months";
+import { covers, fromPeriod, type MonthRef } from "./period";
 
 export type { EntryStatus };
 
@@ -13,8 +14,15 @@ export async function listBillTypes(db: Database) {
   return db.select().from(billTypes).orderBy(asc(billTypes.id));
 }
 
-export async function createBillType(db: Database, name: string) {
-  const [row] = await db.insert(billTypes).values({ name: name.trim() }).returning();
+export async function createBillType(db: Database, name: string, months: BillMonths | null = null) {
+  const [row] = await db.insert(billTypes).values({ name: name.trim(), months }).returning();
+  return row;
+}
+
+/** Changes which months a bill is asked for in. No recorded figure is touched. */
+export async function setBillTypeMonths(db: Database, id: number, months: BillMonths) {
+  const [row] = await db.update(billTypes).set({ months }).where(eq(billTypes.id, id)).returning();
+  if (!row) throw new NotFound("No such bill type.");
   return row;
 }
 
@@ -103,6 +111,18 @@ export async function setBillAmount(
   return row;
 }
 
+export type EntryChange = { targetId: number; month: number; amount: number; status: EntryStatus };
+
+/** Several months at once, all saved or none: half a column filled in is worse than an error. */
+export async function setAmounts(db: Database, kind: "rent" | "bill", year: number, changes: EntryChange[]) {
+  const set = kind === "rent" ? setRentAmount : setBillAmount;
+  await db.transaction(async (tx) => {
+    for (const { targetId, month, amount, status } of changes) {
+      await set(tx as unknown as Database, targetId, year, month, { amount, status });
+    }
+  });
+}
+
 /* --------------------------------- views --------------------------------- */
 
 /** Which bill types a year shows: active ones, plus retired ones that carry amounts. */
@@ -114,6 +134,37 @@ export async function billTypesForYear(db: Database, year: number) {
     .where(eq(billEntries.year, year));
   const usedIds = new Set(used.map((u) => u.id));
   return all.filter((type) => type.active || usedIds.has(type.id));
+}
+
+/**
+ * The first month each bill was recorded: one with a figure in it, or marked
+ * pending. A bill with neither is not in the answer. A zero marked paid does
+ * not count — it is how someone says a month had nothing to pay.
+ */
+async function firstRecorded(db: Database): Promise<Map<number, MonthRef>> {
+  const rows = await db
+    .select({
+      id: billEntries.billTypeId,
+      first: sql<number>`min(${billEntries.year} * 12 + ${billEntries.month})::int`,
+    })
+    .from(billEntries)
+    .where(sql`${billEntries.amount} > 0 or ${billEntries.status} = 'pending'`)
+    .groupBy(billEntries.billTypeId);
+  return new Map(
+    rows.map(({ id, first }) => [id, { year: Math.floor((first - 1) / 12), month: ((first - 1) % 12) + 1 }]),
+  );
+}
+
+/**
+ * The months each bill is for: what was chosen for it or, where nobody chose,
+ * from the first month it was recorded — this month, if it never has been.
+ * Without that, a bill added in December for something the house began paying
+ * in December owes an answer for every month back to January.
+ */
+export async function billMonths(db: Database, now = new Date()): Promise<Map<number, BillMonths>> {
+  const [types, first] = await Promise.all([listBillTypes(db), firstRecorded(db)]);
+  const thisMonth = { year: now.getFullYear(), month: now.getMonth() + 1 };
+  return new Map(types.map((type) => [type.id, type.months ?? { from: first.get(type.id) ?? thisMonth }]));
 }
 
 /** Which tenancies were running in a given month — a unit with none records nothing. */
@@ -135,13 +186,29 @@ export async function tenanciesForMonth(db: Database, year: number, month: numbe
   return rows.filter((r) => covers(r.period, year, month));
 }
 
-export type SheetCell = { amount: number; status: EntryStatus };
+export type SheetCell = {
+  amount: number;
+  status: EntryStatus;
+  /** A month this bill is not for, with nothing recorded: not owed, not missing. */
+  untracked?: true;
+};
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 
-/** The whole year, in the shape the sheet reads. */
-export async function yearSheet(db: Database, year: number) {
-  const types = await billTypesForYear(db, year);
+/**
+ * The whole year, in the shape the sheet reads.
+ *
+ * A bill that is for no month of this year, and has nothing recorded in it, is
+ * left out altogether unless `everyBill` asks for it. The month screen does, to
+ * name the bills it is not asking about.
+ */
+export async function yearSheet(
+  db: Database,
+  year: number,
+  { everyBill = false, now = new Date() }: { everyBill?: boolean; now?: Date } = {},
+) {
+  const offered = await billTypesForYear(db, year);
+  const chosen = await billMonths(db, now);
   const allUnits = await db.select().from(units).orderBy(asc(units.id));
 
   const held = await db
@@ -151,6 +218,7 @@ export async function yearSheet(db: Database, year: number) {
       unitId: tenancies.unitId,
       tenantId: tenancies.tenantId,
       tenantName: tenants.name,
+      expectedRent: tenancies.expectedRent,
     })
     .from(tenancies)
     .innerJoin(tenants, eq(tenants.id, tenancies.tenantId));
@@ -158,16 +226,24 @@ export async function yearSheet(db: Database, year: number) {
   const rent = await db.select().from(rentEntries).where(eq(rentEntries.year, year));
   const bills = await db.select().from(billEntries).where(eq(billEntries.year, year));
 
+  const billCell = (typeId: number, month: number): SheetCell => {
+    const found = bills.find((b) => b.billTypeId === typeId && b.month === month);
+    const cell: SheetCell = { amount: found?.amount ?? 0, status: found?.status ?? "upcoming" };
+    const blank = cell.amount === 0 && cell.status === "upcoming";
+    return blank && !isForMonth(chosen.get(typeId)!, { year, month }) ? { ...cell, untracked: true } : cell;
+  };
+  const types = offered.filter((type) => everyBill || MONTHS.some((month) => !billCell(type.id, month).untracked));
+
   const months = Array.from({ length: 12 }, (_, i) => {
     const month = i + 1;
 
     const billCells: Record<number, SheetCell> = {};
-    for (const type of types) {
-      const found = bills.find((b) => b.billTypeId === type.id && b.month === month);
-      billCells[type.id] = { amount: found?.amount ?? 0, status: found?.status ?? "upcoming" };
-    }
+    for (const type of types) billCells[type.id] = billCell(type.id, month);
 
-    const rentCells: Record<number, SheetCell & { tenantName: string | null }> = {};
+    const rentCells: Record<
+      number,
+      SheetCell & { tenantName: string | null; tenancyId?: number; expectedRent?: number }
+    > = {};
     for (const unit of allUnits) {
       const running = held.find((t) => t.unitId === unit.id && covers(t.period, year, month));
       const found = running
@@ -177,6 +253,7 @@ export async function yearSheet(db: Database, year: number) {
         amount: found?.amount ?? 0,
         status: found?.status ?? "upcoming",
         tenantName: running?.tenantName ?? null,
+        ...(running ? { tenancyId: running.id, expectedRent: running.expectedRent } : {}),
       };
     }
 

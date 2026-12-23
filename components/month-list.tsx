@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { AmountCell } from "@/components/amount-cell";
 import { ChevronDownIcon, PaidTickIcon } from "@/components/icons";
-import { ButtonLink, PendingRing, UpcomingDot } from "@/components/ui";
+import { ButtonLink, PendingRing, TextLink, UpcomingDot } from "@/components/ui";
 import type { Sheet, Totals } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { HOUSE_CONFIG } from "@/lib/config";
@@ -110,14 +110,14 @@ export function MonthList({
       >
         <Group title="Rent by unit" empty="No units yet.">
           {sheet.units.map((unit) => (
-            <Line key={unit.id} label={unit.label}>
+            <Line key={unit.id} label={unit.label} href={`/fill/${sheet.year}/unit/${unit.id}`}>
               {money(unitTotal(sheet, unit.id))}
             </Line>
           ))}
         </Group>
         <Group title="Cost by bill" empty="No bills yet.">
           {sheet.billTypes.map((bill) => (
-            <Line key={bill.id} label={bill.name}>
+            <Line key={bill.id} label={bill.name} href={`/fill/${sheet.year}/bill/${bill.id}`}>
               {money(billTypeTotal(sheet, bill.id))}
             </Line>
           ))}
@@ -185,11 +185,28 @@ function Group({ title, empty, children }: { title: string; empty: string; child
   );
 }
 
-function Line({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function Line({
+  label,
+  hint,
+  href,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  /** Opens this one bill or unit for the whole year. */
+  href?: string;
+  children: ReactNode;
+}) {
   return (
     <li className="flex min-h-10 items-center justify-between gap-3 py-1.5 text-[14px]">
       <span className="min-w-0">
-        <span className="block font-medium">{label}</span>
+        {href ? (
+          <TextLink href={href} className="flex min-h-10 items-center">
+            {label}
+          </TextLink>
+        ) : (
+          <span className="block font-medium">{label}</span>
+        )}
         {hint ? <span className="block truncate text-[12px] text-muted-2">{hint}</span> : null}
       </span>
       <span className="num shrink-0">{children}</span>

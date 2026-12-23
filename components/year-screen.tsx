@@ -119,7 +119,7 @@ export function YearScreen() {
         </div>
       ) : null}
 
-      {throughMonth ? <Attention sheet={sheet} throughMonth={throughMonth} /> : null}
+      {throughMonth ? <Attention key={year} sheet={sheet} throughMonth={throughMonth} /> : null}
 
       <YearOverview totals={totals} comparison={data.history.find((h) => h.year === year) ?? null} />
       <YearSheet sheet={sheet} totals={totals} currentMonth={currentMonth} />

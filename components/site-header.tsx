@@ -66,7 +66,7 @@ export function SiteHeader() {
   }, [menuOpen]);
 
   const links = [
-    { href: "/", label: "Overview", Icon: OverviewIcon, active: pathname === "/" },
+    { href: "/", label: "Overview", Icon: OverviewIcon, active: pathname === "/" || pathname.startsWith("/fill") },
     { href: "/month", label: "This month", short: "Month", Icon: CalendarIcon, active: pathname.startsWith("/month") },
     { href: "/analytics", label: "Analytics", Icon: ChartIcon, active: pathname.startsWith("/analytics") },
     { href: "/units", label: "Units", Icon: HouseIcon, active: pathname.startsWith("/units") },

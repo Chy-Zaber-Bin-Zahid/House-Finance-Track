@@ -1,3 +1,5 @@
+import type { BillMonths } from "@/lib/bill-months";
+
 /** The shapes the server sends. One definition, shared by every screen. */
 
 /**
@@ -21,10 +23,22 @@ export function isEntryStatus(value: unknown): value is EntryStatus {
 
 export type Role = "owner" | "super_admin" | "viewer";
 
-export type Cell = { amount: number; status: EntryStatus };
-export type RentCell = Cell & { tenantName: string | null };
+export type Cell = {
+  amount: number;
+  status: EntryStatus;
+  /** A month this bill is not for, with nothing recorded: not owed, not missing. */
+  untracked?: true;
+};
+export type RentCell = Cell & {
+  tenantName: string | null;
+  /** The tenancy a figure is recorded against, and its agreed rent; absent when nobody was renting. */
+  tenancyId?: number;
+  expectedRent?: number;
+};
 
 export type BillType = { id: number; name: string; active: boolean };
+/** A bill on the Bills page, with the months it is for. */
+export type ManagedBill = BillType & { months: BillMonths };
 export type Unit = { id: number; label: string; floor: string };
 export type Tenant = { id: number; name: string; phone: string; notes: string };
 

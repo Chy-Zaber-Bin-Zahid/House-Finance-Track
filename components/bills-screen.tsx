@@ -8,10 +8,13 @@ import {
   useMe,
   useRenameBillType,
   useSetBillTypeActive,
+  useSetBillTypeMonths,
 } from "@/components/hooks";
+import { BillMonthsPicker, thisMonth } from "@/components/bill-months-picker";
 import { PlusIcon } from "@/components/icons";
-import { Button, Card, Field, Notice, PageHeading, Pill } from "@/components/ui";
-import { ApiError, type BillType } from "@/lib/api";
+import { Button, ButtonLink, Card, Field, Notice, PageHeading, Pill, TextLink } from "@/components/ui";
+import { ApiError, type ManagedBill } from "@/lib/api";
+import { billMonthsLabel, type BillMonths } from "@/lib/bill-months";
 import { cn } from "@/lib/cn";
 import { countLabel } from "@/lib/format";
 
@@ -25,27 +28,15 @@ const message = (error: unknown, fallback: string) => (error instanceof ApiError
  * have nothing recorded for it, and stays on every month that does, so no past
  * figure disappears. Removing is refused once any amount has been recorded
  * against the bill — the server says so, and this shows its reason.
+ *
+ * Every bill says which months it is for, and that can be changed at any time:
+ * it decides which months are asked about, and never touches a figure.
  */
 export function BillsScreen() {
   const types = useBillTypes();
-  const create = useCreateBillType();
   const { data: me } = useMe();
   const editable = me?.actor?.role === "owner" || me?.actor?.role === "super_admin";
-  const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
-
-  async function add(event: FormEvent) {
-    event.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    setError(null);
-    try {
-      await create.mutateAsync({ name: trimmed });
-      setName("");
-    } catch (err) {
-      setError(message(err, "Could not add that bill."));
-    }
-  }
 
   const list = types.data?.billTypes ?? [];
   const inUse = list.filter((b) => b.active).length;
@@ -64,29 +55,11 @@ export function BillsScreen() {
       <Card className="max-w-[760px] px-[22px] pt-[19px] pb-[21px]">
         <p className="mb-4 text-[13px] text-muted">
           {editable
-            ? "Add a bill — internet, a service charge — and it appears in every month from now on. Retire one you no longer pay: past months keep their figures."
+            ? "Add a bill — internet, a service charge — and choose which months it is for. Only those months are ever shown as due. Retire one you no longer pay: past months keep their figures."
             : "The bills recorded each month. Only the owner and family members who can edit change this list."}
         </p>
 
-        {editable ? (
-          <form onSubmit={add} className="mb-4 flex flex-wrap items-center gap-[9px]">
-            <label className="sr-only" htmlFor="new-bill">
-              New bill
-            </label>
-            <Field
-              id="new-bill"
-              className="min-w-0 flex-1 basis-[220px]"
-              value={name}
-              placeholder="New bill, e.g. Internet"
-              onChange={(e) => setName(e.target.value)}
-              maxLength={60}
-            />
-            <Button type="submit" variant="primary" disabled={create.isPending || name.trim() === ""}>
-              <PlusIcon className="size-3.5" />
-              {create.isPending ? "Adding…" : "Add the bill"}
-            </Button>
-          </form>
-        ) : null}
+        {editable ? <AddBill onError={setError} /> : null}
 
         {error ? (
           <div className="mb-3">
@@ -118,13 +91,67 @@ export function BillsScreen() {
   );
 }
 
+function AddBill({ onError }: { onError: (m: string | null) => void }) {
+  const create = useCreateBillType();
+  const [name, setName] = useState("");
+  const [months, setMonths] = useState<BillMonths | null>(() => ({ from: thisMonth() }));
+  /** The bill just added, offered its months to fill in — and what gives the picker a fresh start. */
+  const [added, setAdded] = useState<{ id: number; name: string } | null>(null);
+
+  async function add(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed || !months) return;
+    onError(null);
+    try {
+      const { billType } = await create.mutateAsync({ name: trimmed, months });
+      setAdded(billType);
+      setName("");
+      setMonths({ from: thisMonth() });
+    } catch (err) {
+      onError(message(err, "Could not add that bill."));
+    }
+  }
+
+  return (
+    <form onSubmit={add} className="mb-4 flex flex-col gap-[11px]">
+      <label className="sr-only" htmlFor="new-bill">
+        New bill
+      </label>
+      <Field
+        id="new-bill"
+        value={name}
+        placeholder="New bill, e.g. Internet"
+        onChange={(e) => setName(e.target.value)}
+        maxLength={60}
+      />
+      <BillMonthsPicker key={added?.id ?? 0} initial={{ from: thisMonth() }} onChange={setMonths} />
+      <Button
+        type="submit"
+        variant="primary"
+        className="self-start"
+        disabled={create.isPending || name.trim() === "" || !months}
+      >
+        <PlusIcon className="size-3.5" />
+        {create.isPending ? "Adding…" : "Add the bill"}
+      </Button>
+      {added ? (
+        <Notice tone="success">
+          {added.name} is added.{" "}
+          <TextLink href={`/fill/${thisMonth().year}/bill/${added.id}`}>Fill in its months</TextLink>
+        </Notice>
+      ) : null}
+    </form>
+  );
+}
+
 function BillRow({
   bill,
   last,
   editable,
   onError,
 }: {
-  bill: BillType;
+  bill: ManagedBill;
   last: boolean;
   editable: boolean;
   onError: (m: string | null) => void;
@@ -132,10 +159,13 @@ function BillRow({
   const rename = useRenameBillType();
   const setActive = useSetBillTypeActive();
   const remove = useDeleteBillType();
+  const saveMonths = useSetBillTypeMonths();
+  /** The months being chosen: undefined while the picker is closed, null while nothing is ticked. */
+  const [months, setMonths] = useState<BillMonths | null | undefined>(undefined);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(bill.name);
   const [confirming, setConfirming] = useState(false);
-  const busy = rename.isPending || setActive.isPending || remove.isPending;
+  const busy = rename.isPending || setActive.isPending || remove.isPending || saveMonths.isPending;
 
   async function run(action: () => Promise<unknown>, fallback: string) {
     onError(null);
@@ -188,7 +218,25 @@ function BillRow({
         </form>
       ) : (
         <>
-          <span className={cn("min-w-0 flex-1 text-sm font-medium", !bill.active && "text-muted")}>{bill.name}</span>
+          {/* Wide enough to keep its months on one line; on a phone the buttons drop below. */}
+          <span className="min-w-0 flex-1 basis-[190px] text-sm">
+            <span className={cn("block font-medium", !bill.active && "text-muted")}>{bill.name}</span>
+            {editable && bill.active ? (
+              <button
+                type="button"
+                disabled={busy}
+                aria-expanded={months !== undefined}
+                aria-label={`${billMonthsLabel(bill.months)}. Change the months ${bill.name} is for`}
+                onClick={() => setMonths(months === undefined ? bill.months : undefined)}
+                className="flex min-h-8 cursor-pointer items-center gap-1.5 text-[12.5px] text-muted-2 focus-visible:outline-2 focus-visible:outline-brand"
+              >
+                {billMonthsLabel(bill.months)}
+                <span className="font-medium text-brand underline decoration-brand/40 underline-offset-[3px]">Change</span>
+              </button>
+            ) : (
+              <span className="block text-[12.5px] text-muted-2">{billMonthsLabel(bill.months)}</span>
+            )}
+          </span>
           {bill.active ? null : <Pill className="bg-chip text-slate">Retired</Pill>}
 
           {!editable ? null : confirming ? (
@@ -211,6 +259,15 @@ function BillRow({
             </span>
           ) : (
             <span className="flex flex-wrap items-center gap-2">
+              {bill.active ? (
+                <ButtonLink
+                  size="sm"
+                  href={`/fill/${thisMonth().year}/bill/${bill.id}`}
+                  aria-label={`Fill in a year of ${bill.name}`}
+                >
+                  Fill in
+                </ButtonLink>
+              ) : null}
               <Button size="sm" disabled={busy} onClick={() => setEditing(true)}>
                 Rename
               </Button>
@@ -234,6 +291,29 @@ function BillRow({
                 Remove
               </Button>
             </span>
+          )}
+          {months === undefined ? null : (
+            <div className="flex basis-full flex-col gap-2.5 pt-1 pb-1.5">
+              <BillMonthsPicker initial={bill.months} onChange={setMonths} />
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={busy || !months}
+                  onClick={() =>
+                    void run(async () => {
+                      await saveMonths.mutateAsync({ id: bill.id, months: months! });
+                      setMonths(undefined);
+                    }, "Could not change that bill's months.")
+                  }
+                >
+                  Save months
+                </Button>
+                <Button size="sm" onClick={() => setMonths(undefined)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
           )}
         </>
       )}
