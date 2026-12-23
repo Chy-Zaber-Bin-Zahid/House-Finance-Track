@@ -75,6 +75,99 @@ export function ApprovalsScreen() {
     }
   }
 
+  const statusOf = (row: ManagedAccount) =>
+    row.status === "awaiting" ? (
+      <Pill className="bg-amber-tint text-amber-ink">Waiting</Pill>
+    ) : row.status === "rejected" ? (
+      <Pill className="bg-chip text-slate">Not approved</Pill>
+    ) : (
+      <Pill className="bg-brand-tint text-brand-deep">
+        {ROLE_LABEL[row.role ?? ""] ?? "Approved"}
+      </Pill>
+    );
+
+  /* The same controls in the table's row and in the phone's block. `place` keeps
+   * their ids apart, since both are on the page and one is hidden. */
+  const actionsFor = (row: ManagedAccount, place: "row" | "block") =>
+    row.status === "awaiting" ? (
+      <>
+        <label className="sr-only" htmlFor={`role-${place}-${row.id}`}>
+          Role for {row.email}
+        </label>
+        <Select
+          id={`role-${place}-${row.id}`}
+          fit
+          value={choice[row.id] ?? "viewer"}
+          onChange={(e) =>
+            setChoice((c) => ({
+              ...c,
+              [row.id]: e.target.value as "super_admin" | "viewer",
+            }))
+          }
+        >
+          <option value="viewer">View only</option>
+          <option value="super_admin">Can edit</option>
+        </Select>
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={busy === row.id}
+          onClick={() =>
+            act(
+              row.id,
+              { action: "approve", role: choice[row.id] ?? "viewer" },
+              `${row.email} can now sign in.`,
+            )
+          }
+        >
+          Approve
+        </Button>
+        <Button
+          size="sm"
+          className="text-muted"
+          disabled={busy === row.id}
+          onClick={() =>
+            act(row.id, { action: "reject" }, `${row.email} was not approved.`)
+          }
+        >
+          Reject
+        </Button>
+      </>
+    ) : row.status === "approved" ? (
+      <Button
+        size="sm"
+        disabled={busy === row.id}
+        onClick={() =>
+          act(
+            row.id,
+            {
+              action: "set-role",
+              role: row.role === "super_admin" ? "viewer" : "super_admin",
+            },
+            row.role === "super_admin"
+              ? `${row.email} can now only view.`
+              : `${row.email} can now edit.`,
+          )
+        }
+      >
+        {row.role === "super_admin" ? "Make view-only" : "Let them edit"}
+      </Button>
+    ) : (
+      <Button
+        size="sm"
+        disabled={busy === row.id}
+        onClick={() =>
+          act(
+            row.id,
+            { action: "approve", role: "viewer" },
+            `${row.email} can now sign in.`,
+          )
+        }
+      >
+        Let them in after all
+      </Button>
+    );
+
   return (
     <section aria-label="Accounts">
       <PageHeading
@@ -93,125 +186,56 @@ export function ApprovalsScreen() {
             Nobody has asked for access yet. Send them the sign-in page and they can ask from there.
           </Empty>
         ) : (
-          <div className="relative overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th scope="col" className={cn(th, "pl-5")}>
-                    Email
-                  </th>
-                  <th scope="col" className={th}>
-                    Status
-                  </th>
-                  <th scope="col" className={cn(th, "pr-5 text-right")}>
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, i) => (
-                  <tr
-                    key={row.id}
-                    className={cn(i < rows.length - 1 && "border-b border-line-5")}
-                  >
-                    <td className={cn(td, "pl-5 font-medium")}>{row.email}</td>
-                    <td className={td}>
-                      {row.status === "awaiting" ? (
-                        <Pill className="bg-amber-tint text-amber-ink">Waiting</Pill>
-                      ) : row.status === "rejected" ? (
-                        <Pill className="bg-chip text-slate">Not approved</Pill>
-                      ) : (
-                        <Pill className="bg-brand-tint text-brand-deep">
-                          {ROLE_LABEL[row.role ?? ""] ?? "Approved"}
-                        </Pill>
-                      )}
-                    </td>
-                    <td className={cn(td, "pr-5")}>
-                      <div className="flex flex-wrap items-center justify-end gap-2">
-                        {row.status === "awaiting" ? (
-                          <>
-                            <label className="sr-only" htmlFor={`role-${row.id}`}>
-                              Role for {row.email}
-                            </label>
-                            <Select
-                              id={`role-${row.id}`}
-                              fit
-                              value={choice[row.id] ?? "viewer"}
-                              onChange={(e) =>
-                                setChoice((c) => ({
-                                  ...c,
-                                  [row.id]: e.target.value as "super_admin" | "viewer",
-                                }))
-                              }
-                            >
-                              <option value="viewer">View only</option>
-                              <option value="super_admin">Can edit</option>
-                            </Select>
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              disabled={busy === row.id}
-                              onClick={() =>
-                                act(
-                                  row.id,
-                                  { action: "approve", role: choice[row.id] ?? "viewer" },
-                                  `${row.email} can now sign in.`,
-                                )
-                              }
-                            >
-                              Approve
-                            </Button>
-                            <Button
-                              size="sm" className="text-muted"
-                              disabled={busy === row.id}
-                              onClick={() =>
-                                act(row.id, { action: "reject" }, `${row.email} was not approved.`)
-                              }
-                            >
-                              Reject
-                            </Button>
-                          </>
-                        ) : row.status === "approved" ? (
-                          <Button
-                            size="sm"
-                            disabled={busy === row.id}
-                            onClick={() =>
-                              act(
-                                row.id,
-                                {
-                                  action: "set-role",
-                                  role: row.role === "super_admin" ? "viewer" : "super_admin",
-                                },
-                                row.role === "super_admin"
-                                  ? `${row.email} can now only view.`
-                                  : `${row.email} can now edit.`,
-                              )
-                            }
-                          >
-                            {row.role === "super_admin" ? "Make view-only" : "Let them edit"}
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            disabled={busy === row.id}
-                            onClick={() =>
-                              act(
-                                row.id,
-                                { action: "approve", role: "viewer" },
-                                `${row.email} can now sign in.`,
-                              )
-                            }
-                          >
-                            Let them in after all
-                          </Button>
-                        )}
-                      </div>
-                    </td>
+          <>
+            <ul className="md:hidden">
+              {rows.map((row) => (
+                <li key={row.id} className="border-b border-line-5 px-4 py-3.5 last:border-b-0">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0 text-sm font-medium break-words">{row.email}</span>
+                    <span className="shrink-0">{statusOf(row)}</span>
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 [&>button]:min-h-11 [&>select]:py-[11px] [&>button]:flex-1 [&>button]:justify-center">
+                    {actionsFor(row, "block")}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="relative hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr>
+                    <th scope="col" className={cn(th, "pl-5")}>
+                      Email
+                    </th>
+                    <th scope="col" className={th}>
+                      Status
+                    </th>
+                    <th scope="col" className={cn(th, "pr-5 text-right")}>
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {rows.map((row, i) => (
+                    <tr
+                      key={row.id}
+                      className={cn(i < rows.length - 1 && "border-b border-line-5")}
+                    >
+                      <td className={cn(td, "pl-5 font-medium")}>{row.email}</td>
+                      <td className={td}>
+                        {statusOf(row)}
+                      </td>
+                      <td className={cn(td, "pr-5")}>
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          {actionsFor(row, "row")}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </Card>
     </section>

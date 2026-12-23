@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AddUnitForm } from "@/components/add-unit-form";
 import {
   useChangeRent,
@@ -88,6 +88,13 @@ export function UnitsScreen() {
     | null
   >(null);
 
+  /* The form opens above the list; started from a unit further down a phone's
+   * screen, it would open out of sight and look like nothing had happened. */
+  const taskRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (task) taskRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [task]);
+
   if (units.isPending || tenants.isPending || tenancies.isPending) {
     return <Loading label="Loading units…" />;
   }
@@ -109,6 +116,27 @@ export function UnitsScreen() {
   const tenantList = tenants.data?.tenants ?? [];
   const held = tenancies.data?.tenancies ?? [];
   const openFor = (unitId: number) => held.find((t) => t.unitId === unitId && t.end === null);
+
+  /* What can be done with a unit: the same buttons in the table's row and on the phone's card. */
+  const actionsFor = (unitId: number, current: Tenancy | undefined, className?: string) =>
+    current ? (
+      <>
+        <Button size="sm" className={className} onClick={() => setTask({ kind: "rent", tenancyId: current.id })}>
+          Change rent
+        </Button>
+        <Button
+          size="sm"
+          className={cn("text-muted", className)}
+          onClick={() => setTask({ kind: "end", tenancyId: current.id })}
+        >
+          Moved out
+        </Button>
+      </>
+    ) : (
+      <Button size="sm" className={className} onClick={() => setTask({ kind: "assign", unitId })}>
+        Assign a tenant
+      </Button>
+    );
 
   return (
     <section aria-label="Units">
@@ -138,119 +166,130 @@ export function UnitsScreen() {
       />
 
       {unitFormOpen ? <AddUnitForm onClose={() => setUnitFormOpen(false)} /> : null}
-      {task?.kind === "assign" ? (
-        <AssignForm
-          key={task.unitId ?? "any"}
-          units={unitList}
-          tenants={tenantList}
-          initialUnitId={task.unitId}
-          onClose={() => setTask(null)}
-        />
-      ) : null}
-      {canEdit && task?.kind === "rent" ? (
-        <ChangeRentPanel
-          key={task.tenancyId ?? "any"}
-          tenancies={held}
-          initialId={task.tenancyId}
-          onClose={() => setTask(null)}
-        />
-      ) : null}
-      {canEdit && task?.kind === "end" ? (
-        <EndTenancyPanel
-          key={task.tenancyId}
-          tenancies={held.filter((t) => t.end === null)}
-          initialId={task.tenancyId}
-          onClose={() => setTask(null)}
-        />
-      ) : null}
+      <div ref={taskRef} className="scroll-mt-20">
+        {task?.kind === "assign" ? (
+          <AssignForm
+            key={task.unitId ?? "any"}
+            units={unitList}
+            tenants={tenantList}
+            initialUnitId={task.unitId}
+            onClose={() => setTask(null)}
+          />
+        ) : null}
+        {canEdit && task?.kind === "rent" ? (
+          <ChangeRentPanel
+            key={task.tenancyId ?? "any"}
+            tenancies={held}
+            initialId={task.tenancyId}
+            onClose={() => setTask(null)}
+          />
+        ) : null}
+        {canEdit && task?.kind === "end" ? (
+          <EndTenancyPanel
+            key={task.tenancyId}
+            tenancies={held.filter((t) => t.end === null)}
+            initialId={task.tenancyId}
+            onClose={() => setTask(null)}
+          />
+        ) : null}
+      </div>
 
       <Card className="mb-8 overflow-hidden p-0">
         {unitList.length === 0 ? (
           <Empty>No units yet. A unit is the room; add one and then assign a tenant to it.</Empty>
         ) : (
-          <div className="relative overflow-x-auto">
-            {/* Wide enough that a name stays on one line; a phone scrolls it sideways. */}
-            <table className="w-full min-w-[820px] border-collapse">
-              <thead>
-                <tr>
-                  <th scope="col" className={cn(th, "w-[110px] pl-5")}>Unit</th>
-                  <th scope="col" className={cn(th, "min-w-[160px]")}>Where it is</th>
-                  <th scope="col" className={cn(th, "w-[220px]")}>Tenant now</th>
-                  <th scope="col" className={cn(th, "w-[150px] text-right")}>Monthly rent</th>
-                  <th scope="col" className={cn(th, "w-[110px]")}>Since</th>
-                  {canEdit ? (
-                    <th scope="col" className={cn(th, "pr-5 text-right")}>
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  ) : null}
-                </tr>
-              </thead>
-              <tbody>
-                {unitList.map((unit, i) => {
-                  const current = openFor(unit.id);
-                  return (
-                    <tr
-                      key={unit.id}
-                      className={cn(i < unitList.length - 1 && "border-b border-line-5")}
-                    >
-                      <th scope="row" className={cn(td, "pl-5 text-left font-semibold")}>
-                        {unit.label}
-                      </th>
-                      <td className={cn(td, "text-muted")}>{unit.floor}</td>
-                      <td className={td}>
-                        {current ? (
-                          <Link
-                            href={`/tenants/${current.tenantId}`}
-                            className="inline-flex items-center gap-[11px] text-ink hover:text-brand"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="grid size-[30px] shrink-0 place-items-center rounded-full bg-avatar text-[11.5px] font-semibold text-slate"
-                            >
-                              {initialsOf(current.tenantName)}
-                            </span>
-                            {current.tenantName}
-                          </Link>
-                        ) : (
-                          <Pill className="bg-chip text-slate">Empty</Pill>
-                        )}
-                      </td>
-                      <td className={cn(td, "num text-right")}>
-                        {current ? formatAmount(current.expectedRent, HOUSE_CONFIG.currency) : "—"}
-                      </td>
-                      <td className={cn(td, "text-[13px] text-muted")}>
-                        {current ? monthLabel(movedIn(current, held)) : "—"}
-                      </td>
-                      {canEdit ? (
-                        <td className={cn(td, "pr-5")}>
-                          <div className="flex justify-end gap-2">
-                            {current ? (
-                              <>
-                                <Button size="sm" onClick={() => setTask({ kind: "rent", tenancyId: current.id })}>
-                                  Change rent
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  className="text-muted"
-                                  onClick={() => setTask({ kind: "end", tenancyId: current.id })}
-                                >
-                                  Moved out
-                                </Button>
-                              </>
-                            ) : (
-                              <Button size="sm" onClick={() => setTask({ kind: "assign", unitId: unit.id })}>
-                                Assign a tenant
-                              </Button>
-                            )}
+          <>
+            {/* A phone gets a card per unit: everything on screen, buttons a thumb wide. */}
+            <ul className="lg:hidden">
+              {unitList.map((unit) => {
+                const current = openFor(unit.id);
+                return (
+                  <li key={unit.id} className="border-b border-line-7 px-4 py-4 last:border-b-0">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 className="text-[16px] leading-tight font-semibold">{unit.label}</h2>
+                        <p className="mt-0.5 text-[13px] text-muted">{unit.floor}</p>
+                      </div>
+                      {current ? (
+                        <div className="shrink-0 text-right">
+                          <div className="num text-[16px] leading-tight font-semibold">
+                            {formatAmount(current.expectedRent, HOUSE_CONFIG.currency)}
                           </div>
+                          <div className="mt-0.5 text-[12px] text-muted-2">a month</div>
+                        </div>
+                      ) : (
+                        <Pill className="shrink-0 bg-chip text-slate">Empty</Pill>
+                      )}
+                    </div>
+                    {current ? (
+                      <div className="mt-2 text-sm">
+                        <TenantLink
+                          tenancy={current}
+                          className="min-h-11"
+                          detail={`since ${monthLabel(movedIn(current, held))}`}
+                        />
+                      </div>
+                    ) : null}
+                    {canEdit ? (
+                      <div className="mt-2.5 flex gap-2.5">
+                        {actionsFor(unit.id, current, "min-h-11 flex-1 justify-center")}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="relative hidden overflow-x-auto lg:block">
+              <table className="w-full min-w-[820px] border-collapse">
+                <thead>
+                  <tr>
+                    <th scope="col" className={cn(th, "w-[110px] pl-5")}>Unit</th>
+                    <th scope="col" className={cn(th, "min-w-[160px]")}>Where it is</th>
+                    <th scope="col" className={cn(th, "w-[220px]")}>Tenant now</th>
+                    <th scope="col" className={cn(th, "w-[150px] text-right")}>Monthly rent</th>
+                    <th scope="col" className={cn(th, "w-[110px]")}>Since</th>
+                    {canEdit ? (
+                      <th scope="col" className={cn(th, "pr-5 text-right")}>
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    ) : null}
+                  </tr>
+                </thead>
+                <tbody>
+                  {unitList.map((unit, i) => {
+                    const current = openFor(unit.id);
+                    return (
+                      <tr
+                        key={unit.id}
+                        className={cn(i < unitList.length - 1 && "border-b border-line-5")}
+                      >
+                        <th scope="row" className={cn(td, "pl-5 text-left font-semibold")}>
+                          {unit.label}
+                        </th>
+                        <td className={cn(td, "text-muted")}>{unit.floor}</td>
+                        <td className={td}>
+                          {current ? <TenantLink tenancy={current} /> : <Pill className="bg-chip text-slate">Empty</Pill>}
                         </td>
-                      ) : null}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        <td className={cn(td, "num text-right")}>
+                          {current ? formatAmount(current.expectedRent, HOUSE_CONFIG.currency) : "—"}
+                        </td>
+                        <td className={cn(td, "text-[13px] text-muted")}>
+                          {current ? monthLabel(movedIn(current, held)) : "—"}
+                        </td>
+                        {canEdit ? (
+                          <td className={cn(td, "pr-5")}>
+                            <div className="flex justify-end gap-2">
+                              {actionsFor(unit.id, current)}
+                            </div>
+                          </td>
+                        ) : null}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </Card>
 
@@ -258,21 +297,25 @@ export function UnitsScreen() {
         <>
           <h2 className="mt-8 mb-3 text-[15px] font-semibold">Past tenancies</h2>
           <Card className="overflow-hidden p-0">
-            <table className="w-full border-collapse">
-              <tbody>
-                {held
-                  .filter((t) => movedOut(t, held))
-                  .map((t, i, all) => (
-                    <tr key={t.id} className={cn(i < all.length - 1 && "border-b border-line-5")}>
-                      <td className={cn(td, "pl-5 font-medium")}>{t.unitLabel}</td>
-                      <td className={td}>{t.tenantName}</td>
-                      <td className={cn(td, "pr-5 text-right text-[13px] text-muted")}>
+            <ul>
+              {held
+                .filter((t) => movedOut(t, held))
+                .map((t) => (
+                  <li
+                    key={t.id}
+                    className="flex gap-4 border-b border-line-5 px-4 py-[11px] text-sm last:border-b-0 lg:px-5"
+                  >
+                    <span className="w-[52px] shrink-0 font-medium">{t.unitLabel}</span>
+                    {/* The dates drop under the name on a phone, where the two together do not fit. */}
+                    <span className="min-w-0 flex-1 sm:flex sm:justify-between sm:gap-4">
+                      <span className="block">{t.tenantName}</span>
+                      <span className="block shrink-0 text-[13px] text-muted">
                         {monthLabel(t.start)} – {monthLabel(t.end!)}
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
+                      </span>
+                    </span>
+                  </li>
+                ))}
+            </ul>
           </Card>
         </>
       ) : null}
@@ -283,10 +326,7 @@ export function UnitsScreen() {
           <button
             type="button"
             className="cursor-pointer font-medium text-brand underline decoration-brand/40 underline-offset-[3px] hover:text-brand-hover"
-            onClick={() => {
-              setTask({ kind: "rent" });
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
+            onClick={() => setTask({ kind: "rent" })}
           >
             Correct it
           </button>
@@ -294,6 +334,35 @@ export function UnitsScreen() {
         </p>
       ) : null}
     </section>
+  );
+}
+
+/** Who is in a unit, and the way to their page. */
+function TenantLink({
+  tenancy,
+  detail,
+  className,
+}: {
+  tenancy: Tenancy;
+  detail?: string;
+  className?: string;
+}) {
+  return (
+    <Link
+      href={`/tenants/${tenancy.tenantId}`}
+      className={cn("inline-flex items-center gap-[11px] text-ink hover:text-brand", className)}
+    >
+      <span
+        aria-hidden="true"
+        className="grid size-[30px] shrink-0 place-items-center rounded-full bg-avatar text-[11.5px] font-semibold text-slate"
+      >
+        {initialsOf(tenancy.tenantName)}
+      </span>
+      <span className="min-w-0">
+        <span className="block">{tenancy.tenantName}</span>
+        {detail ? <span className="block text-[12px] text-muted-2">{detail}</span> : null}
+      </span>
+    </Link>
   );
 }
 
@@ -558,25 +627,25 @@ function ChangeRentPanel({
         </div>
         {scope === "from" ? (
           <>
-            <div className="w-[140px]">
-              <Label htmlFor="rent-month">From</Label>
-              <Select id="rent-month" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
-                {MONTH_NAMES.map((name, i) => (
-                  <option key={name} value={i + 1}>
-                    {name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="w-[100px]">
-              <Label htmlFor="rent-year">Year</Label>
-              <Field
-                id="rent-year"
-                className="num"
-                value={year}
-                onChange={(e) => setYear(Number(e.target.value) || year)}
-              />
-            </div>
+              <div className="w-[140px]">
+                <Label htmlFor="rent-month">From</Label>
+                <Select id="rent-month" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
+                  {MONTH_NAMES.map((name, i) => (
+                    <option key={name} value={i + 1}>
+                      {name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="w-[100px]">
+                <Label htmlFor="rent-year">Year</Label>
+                <Field
+                  id="rent-year"
+                  className="num"
+                  value={year}
+                  onChange={(e) => setYear(Number(e.target.value) || year)}
+                />
+              </div>
           </>
         ) : null}
         <div className="w-[140px]">

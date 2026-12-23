@@ -21,6 +21,20 @@ function when(iso: string): string {
   });
 }
 
+/** The account behind a change, marked when it was a script or has since been removed. */
+function Who({ event }: { event: AuditEvent }) {
+  return (
+    <>
+      {event.actorEmail}
+      {event.byScript ? (
+        <Pill className="ml-1.5 bg-chip text-slate">script</Pill>
+      ) : event.stillAnAccount ? null : (
+        <Pill className="ml-1.5 bg-chip text-slate">gone</Pill>
+      )}
+    </>
+  );
+}
+
 /**
  * Who did what, in the order it happened.
  *
@@ -70,7 +84,7 @@ export function AuditScreen() {
         subtitle="Every change to the sheet, the units, the files and the accounts — who made it, and when."
         actions={
           actors.length > 1 ? (
-            <div className="w-[240px] text-left">
+            <div className="w-full text-left sm:w-[240px]">
               <Label htmlFor="audit-actor">Account</Label>
               <Select
                 id="audit-actor"
@@ -101,42 +115,54 @@ export function AuditScreen() {
               : "Nothing recorded yet. Changes made from here on will appear."}
           </Empty>
         ) : (
-          <div className="relative overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th scope="col" className={cn(th, "w-[170px] pl-5")}>When</th>
-                  <th scope="col" className={cn(th, "w-[230px]")}>Who</th>
-                  <th scope="col" className={cn(th, "w-[170px]")}>Did what</th>
-                  <th scope="col" className={cn(th, "min-w-[200px]")}>To what</th>
-                  <th scope="col" className={cn(th, "pr-5")}>Detail</th>
-                </tr>
-              </thead>
-              <tbody>
-                {events.map((event: AuditEvent, i) => (
-                  <tr
-                    key={event.id}
-                    className={cn(i < events.length - 1 && "border-b border-line-5")}
-                  >
-                    <td className={cn(td, "pl-5 text-[13px] whitespace-nowrap text-muted")}>
-                      {when(event.createdAt)}
-                    </td>
-                    <td className={cn(td, "text-[13px]")}>
-                      {event.actorEmail}
-                      {event.byScript ? (
-                        <Pill className="ml-1.5 bg-chip text-slate">script</Pill>
-                      ) : event.stillAnAccount ? null : (
-                        <Pill className="ml-1.5 bg-chip text-slate">gone</Pill>
-                      )}
-                    </td>
-                    <td className={cn(td, "font-medium")}>{event.label}</td>
-                    <td className={td}>{event.subject}</td>
-                    <td className={cn(td, "pr-5 text-[13px] text-muted")}>{event.detail || "—"}</td>
+          <>
+            {/* On a phone each change reads top to bottom: what happened, to what, then who and when. */}
+            <ul className="lg:hidden">
+              {events.map((event: AuditEvent) => (
+                <li key={event.id} className="border-b border-line-5 px-4 py-3.5 last:border-b-0">
+                  <p className="text-sm">
+                    <span className="font-semibold">{event.label}</span>
+                    {event.subject ? <span className="text-muted"> · {event.subject}</span> : null}
+                  </p>
+                  {event.detail ? <p className="mt-0.5 text-[13.5px] break-words">{event.detail}</p> : null}
+                  <p className="mt-1.5 text-[12px] break-words text-muted-2">
+                    {when(event.createdAt)} · <Who event={event} />
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <div className="relative hidden overflow-x-auto lg:block">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr>
+                    <th scope="col" className={cn(th, "w-[170px] pl-5")}>When</th>
+                    <th scope="col" className={cn(th, "w-[230px]")}>Who</th>
+                    <th scope="col" className={cn(th, "w-[170px]")}>Did what</th>
+                    <th scope="col" className={cn(th, "min-w-[200px]")}>To what</th>
+                    <th scope="col" className={cn(th, "pr-5")}>Detail</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {events.map((event: AuditEvent, i) => (
+                    <tr
+                      key={event.id}
+                      className={cn(i < events.length - 1 && "border-b border-line-5")}
+                    >
+                      <td className={cn(td, "pl-5 text-[13px] whitespace-nowrap text-muted")}>
+                        {when(event.createdAt)}
+                      </td>
+                      <td className={cn(td, "text-[13px]")}>
+                        <Who event={event} />
+                      </td>
+                      <td className={cn(td, "font-medium")}>{event.label}</td>
+                      <td className={td}>{event.subject}</td>
+                      <td className={cn(td, "pr-5 text-[13px] text-muted")}>{event.detail || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </Card>
 

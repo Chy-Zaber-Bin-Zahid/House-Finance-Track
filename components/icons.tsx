@@ -151,7 +151,17 @@ export function CloseIcon(props: IconProps) {
 
 /* ------------------------------ navigation ------------------------------ */
 
+/** A sheet of rows: the overview is a table now, and the bars went to Analytics. */
 export function OverviewIcon(props: IconProps) {
+  return (
+    <Line {...props}>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10" />
+    </Line>
+  );
+}
+
+export function ChartIcon(props: IconProps) {
   return (
     <Line {...props}>
       <path d="M4 20V10M10 20V4M16 20v-7M21 20H3" />

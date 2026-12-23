@@ -193,7 +193,7 @@ export function PageHeading({
         /* `sm:ml-auto`, not `ml-auto`: once the row wraps on a phone the
          * actions start at the left edge under the title rather than being
          * shoved against the right. */
-        <div className="flex flex-wrap items-center gap-[9px] sm:ml-auto">{actions}</div>
+        <div className="flex w-full flex-wrap items-center gap-[9px] sm:ml-auto sm:w-auto">{actions}</div>
       ) : null}
     </div>
   );

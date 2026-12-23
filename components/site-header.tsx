@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMe } from "@/components/hooks";
 import {
   CalendarIcon,
+  ChartIcon,
   ChevronDownIcon,
   HistoryIcon,
   HouseIcon,
@@ -30,7 +31,7 @@ const ROLE_LABEL: Record<string, string> = {
 /**
  * The way around the app.
  *
- * The five places people go every week are always one tap away: a row in the
+ * The six places people go are always one tap away: a row in the
  * header on a wide screen, a tab bar under the thumb on a phone. Each carries
  * an icon as well as its name, so it can be found by shape. "This month" is
  * there because recording this month's figures is the commonest job, and it
@@ -67,6 +68,7 @@ export function SiteHeader() {
   const links = [
     { href: "/", label: "Overview", Icon: OverviewIcon, active: pathname === "/" },
     { href: "/month", label: "This month", short: "Month", Icon: CalendarIcon, active: pathname.startsWith("/month") },
+    { href: "/analytics", label: "Analytics", Icon: ChartIcon, active: pathname.startsWith("/analytics") },
     { href: "/units", label: "Units", Icon: HouseIcon, active: pathname.startsWith("/units") },
     { href: "/tenants", label: "Tenants", Icon: UsersIcon, active: pathname.startsWith("/tenants") },
     { href: "/bills", label: "Bills", Icon: ReceiptIcon, active: pathname.startsWith("/bills") },
@@ -192,7 +194,7 @@ export function SiteHeader() {
         </div>
       </header>
 
-      {/* On a phone the five sections sit under the thumb instead of behind a menu. */}
+      {/* On a phone the sections sit under the thumb instead of behind a menu. */}
       <nav
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line-9 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-[10px] lg:hidden"

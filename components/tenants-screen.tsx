@@ -13,6 +13,24 @@ const th =
   "border-b border-line-9 px-[11px] py-[9px] text-left text-[11.5px] font-medium text-muted whitespace-nowrap";
 const td = "p-[11px] text-sm";
 
+/** A tenant the sheet import had to make up a name for. */
+const needsName = (name: string) => / tenant from [A-Z][a-z]{2} \d{4}$/.test(name);
+
+function NeedsName() {
+  return <Pill className="bg-amber-tint text-amber-ink">Needs a real name</Pill>;
+}
+
+function Avatar({ name }: { name: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-[30px] shrink-0 place-items-center rounded-full bg-avatar text-[11.5px] font-semibold text-slate"
+    >
+      {initialsOf(name)}
+    </span>
+  );
+}
+
 /**
  * The people, on their own page.
  *
@@ -67,64 +85,83 @@ export function TenantsScreen() {
         {tenantList.length === 0 ? (
           <Empty>No tenants on file yet.</Empty>
         ) : (
-          <div className="relative overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th scope="col" className={cn(th, "pl-5")}>Tenant</th>
-                  <th scope="col" className={cn(th, "w-[170px]")}>Phone</th>
-                  <th scope="col" className={cn(th, "w-[200px]")}>Renting now</th>
-                  <th scope="col" className={cn(th, "w-10 pr-5")}>
-                    <span className="sr-only">Open</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {tenantList.map((tenant, i) => {
-                  const current = held.find((t) => t.tenantId === tenant.id && t.end === null);
-                  return (
-                    <tr
-                      key={tenant.id}
-                      className={cn(
-                        "transition-colors hover:bg-hover-row",
-                        i < tenantList.length - 1 && "border-b border-line-5",
-                      )}
+          <>
+            {/* On a phone the whole line is the way to the tenant, phone and unit under the name. */}
+            <ul className="md:hidden">
+              {tenantList.map((tenant) => {
+                const current = held.find((t) => t.tenantId === tenant.id && t.end === null);
+                return (
+                  <li key={tenant.id} className="border-b border-line-5 last:border-b-0">
+                    <Link
+                      href={`/tenants/${tenant.id}`}
+                      className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors active:bg-surface-hover"
                     >
-                      <th scope="row" className={cn(td, "pl-5 text-left font-medium")}>
-                        <Link
-                          href={`/tenants/${tenant.id}`}
-                          className="inline-flex items-center gap-[11px] text-ink hover:text-brand"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="grid size-[30px] shrink-0 place-items-center rounded-full bg-avatar text-[11.5px] font-semibold text-slate"
-                          >
-                            {initialsOf(tenant.name)}
-                          </span>
-                          {tenant.name}
-                          {/* A tenant the sheet import had to make up a name for. */}
-                          {/ tenant from [A-Z][a-z]{2} \d{4}$/.test(tenant.name) ? (
-                            <Pill className="bg-amber-tint text-amber-ink">Needs a real name</Pill>
-                          ) : null}
-                        </Link>
-                      </th>
-                      <td className={cn(td, "text-muted")}>{tenant.phone || "—"}</td>
-                      <td className={td}>
-                        {current ? (
-                          <span className="font-medium">{current.unitLabel}</span>
-                        ) : (
-                          <span className="text-muted">Not renting</span>
+                      <Avatar name={tenant.name} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[14.5px] font-medium text-ink">{tenant.name}</span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                          {current ? <span className="font-medium text-ink">{current.unitLabel}</span> : "Not renting"}
+                          {tenant.phone ? <span>{tenant.phone}</span> : null}
+                          {needsName(tenant.name) ? <NeedsName /> : null}
+                        </span>
+                      </span>
+                      <ChevronRightIcon className="size-[15px] shrink-0 text-muted" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="relative hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr>
+                    <th scope="col" className={cn(th, "pl-5")}>Tenant</th>
+                    <th scope="col" className={cn(th, "w-[170px]")}>Phone</th>
+                    <th scope="col" className={cn(th, "w-[200px]")}>Renting now</th>
+                    <th scope="col" className={cn(th, "w-10 pr-5")}>
+                      <span className="sr-only">Open</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tenantList.map((tenant, i) => {
+                    const current = held.find((t) => t.tenantId === tenant.id && t.end === null);
+                    return (
+                      <tr
+                        key={tenant.id}
+                        className={cn(
+                          "transition-colors hover:bg-hover-row",
+                          i < tenantList.length - 1 && "border-b border-line-5",
                         )}
-                      </td>
-                      <td className={cn(td, "pr-5 text-right text-chevron")}>
-                        <ChevronRightIcon className="ml-auto size-[15px]" />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      >
+                        <th scope="row" className={cn(td, "pl-5 text-left font-medium")}>
+                          <Link
+                            href={`/tenants/${tenant.id}`}
+                            className="inline-flex items-center gap-[11px] text-ink hover:text-brand"
+                          >
+                            <Avatar name={tenant.name} />
+                            {tenant.name}
+                            {needsName(tenant.name) ? <NeedsName /> : null}
+                          </Link>
+                        </th>
+                        <td className={cn(td, "text-muted")}>{tenant.phone || "—"}</td>
+                        <td className={td}>
+                          {current ? (
+                            <span className="font-medium">{current.unitLabel}</span>
+                          ) : (
+                            <span className="text-muted">Not renting</span>
+                          )}
+                        </td>
+                        <td className={cn(td, "pr-5 text-right text-chevron")}>
+                          <ChevronRightIcon className="ml-auto size-[15px]" />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </Card>
     </section>

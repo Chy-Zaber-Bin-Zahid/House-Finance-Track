@@ -15,6 +15,10 @@ import {
   niceScale,
   compactAmount,
   openMonths,
+  monthStatus,
+  niceDomain,
+  runningKept,
+  yearFacts,
 } from "@/lib/sheet";
 
 const water = { id: 1, name: "Water", active: true };
@@ -178,5 +182,84 @@ describe("what is left to do", () => {
       })),
     };
     expect(openMonths(empty, 2)).toEqual([{ month: 1, pending: [], upcoming: ["Internet"] }]);
+  });
+});
+
+describe("a scale that can go below zero", () => {
+  it("starts at zero when nothing is below it", () => {
+    expect(niceDomain([0, 25_000])).toEqual({ min: 0, max: 30_000, ticks: [0, 10_000, 20_000, 30_000] });
+  });
+
+  it("reaches far enough down for a loss, and keeps zero on the axis", () => {
+    const domain = niceDomain([18_000, -3_400]);
+    expect(domain).toEqual({ min: -5_000, max: 20_000, ticks: [-5_000, 0, 5_000, 10_000, 15_000, 20_000] });
+  });
+
+  it("copes with a year of nothing but losses, and with nothing at all", () => {
+    expect(niceDomain([-1_000, -2_000])).toEqual({ min: -2_000, max: 0, ticks: [-2_000, -1_500, -1_000, -500, 0] });
+    expect(niceDomain([0, 0])).toEqual({ min: 0, max: 1, ticks: [0, 1] });
+  });
+
+  it("puts the minus in front of a shortened label", () => {
+    expect(compactAmount(-5_000)).toBe("−5k");
+  });
+});
+
+/** A year with `rows` typed in from January and nothing in the months after. */
+function yearOf(rows: { rent: number; bills: number; recorded?: boolean }[]): Sheet {
+  return {
+    ...sheet,
+    billTypes: [water],
+    units: [b1],
+    months: Array.from({ length: 12 }, (_, i) => {
+      const status = rows[i] && rows[i].recorded !== false ? ("paid" as const) : ("upcoming" as const);
+      return {
+        month: i + 1,
+        bills: { [water.id]: { amount: rows[i]?.bills ?? 0, status } },
+        rent: { [b1.id]: { amount: rows[i]?.rent ?? 0, status, tenantName: "Kamal" } },
+      };
+    }),
+  };
+}
+
+describe("the year in four facts", () => {
+  it("names the best month, the dearest, the average and the share kept", () => {
+    const facts = yearFacts(yearOf([{ rent: 10_000, bills: 2_000 }, { rent: 10_000, bills: 4_000 }]));
+    expect(facts).toEqual({
+      months: 2,
+      best: { month: 1, amount: 8_000 },
+      costliest: { month: 2, amount: 4_000 },
+      averageKept: 7_000,
+      keptPerHundred: 70,
+    });
+  });
+
+  it("does not call a half-recorded month the best one", () => {
+    const facts = yearFacts(
+      yearOf([{ rent: 10_000, bills: 2_000 }, { rent: 10_000, bills: 0, recorded: false }]),
+    );
+    expect(facts.months).toBe(1);
+    expect(facts.best).toEqual({ month: 1, amount: 8_000 });
+  });
+
+  it("has nothing to say about an empty year, and no share without rent", () => {
+    expect(yearFacts(yearOf([])).best).toBeNull();
+    expect(yearFacts(yearOf([{ rent: 0, bills: 500 }]))).toMatchObject({ averageKept: -500, keptPerHundred: null });
+  });
+});
+
+describe("running total and month marks", () => {
+  it("adds up what was kept, month on month, and stops where it is told", () => {
+    const year = yearOf([{ rent: 10_000, bills: 2_000 }, { rent: 0, bills: 3_000 }]);
+    expect(runningKept(year, 3)).toEqual([8_000, 5_000, 5_000]);
+    expect(runningKept(year)).toHaveLength(12);
+  });
+
+  it("marks a month by its most pressing status", () => {
+    const year = yearOf([{ rent: 10_000, bills: 2_000 }]);
+    expect(monthStatus(year, 1)).toBe("paid");
+    expect(monthStatus(year, 2)).toBe("upcoming");
+    year.months[1].bills[water.id].status = "pending";
+    expect(monthStatus(year, 2)).toBe("pending");
   });
 });

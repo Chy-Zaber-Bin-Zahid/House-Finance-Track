@@ -13,7 +13,11 @@ want a record of who changed what. Everything lives on your own server and your 
 ## What it does
 
 - **A year on one sheet.** Twelve months, every bill type across the top, every unit down the
-  side, with running totals and a rent-versus-bills chart.
+  side, with running totals, and each year's revenue, cost and profit against the year before.
+- **The year in charts.** Analytics draws the same figures: rent against bills, profit or loss each
+  month, profit adding up beside last year's, every year side by side, and each bill through the year.
+- **Made for a phone.** No table has to be dragged sideways. The sheet becomes one line a month —
+  rent in, bills out, kept — and a tap opens every bill and unit under it.
 - **Rent that changes.** Rent is not fixed to a tenant — it belongs to a stretch of months. Put
   it up or down from whichever month it took effect and the earlier months keep the figure they
   were actually let at.
@@ -143,7 +147,8 @@ apart from the example.
 
 | Route | What it is |
 | --- | --- |
-| `/` | The year — three totals, a rent-versus-bills chart, and the whole sheet |
+| `/` | The year — three totals, the whole sheet, and every year against the one before |
+| `/analytics` | The year in charts |
 | `/month/[year]/[month]` | One month — type the amounts, mark each paid or upcoming |
 | `/units` | The units, who is in them, and the letting actions |
 | `/tenants` | The people |

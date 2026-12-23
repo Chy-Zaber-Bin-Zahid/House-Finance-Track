@@ -35,6 +35,11 @@
   --color-rose-tint: #fbe8e6;
   --color-rose-ink: #9e3127;
 
+  /* Charts. Rent and profit wear the brand green; bills wear this blue, which
+   * stays apart from it for a colour-blind reader where the old grey did not,
+   * and is no status colour, so a bar never looks "pending". */
+  --color-cost: #4a6fd0;
+
   /* Surfaces */
   --color-canvas: #ffffff;
   --color-surface: #f7f8f8;
@@ -42,6 +47,8 @@
   --color-chip: #eceeef;
   --color-avatar: #e9ebec;
   --color-bar: #d3d7da;
+  /* Last year's line: context for this year's, but still a line to be read. */
+  --color-bar-strong: #868d94;
 
   /* Hairlines — all tints of the ink */
   --color-line-5: rgb(17 19 21 / 0.05);

@@ -121,8 +121,26 @@ export function niceScale(max: number): { max: number; ticks: number[] } {
   return { max: top, ticks };
 }
 
+/**
+ * A y-axis for figures that can fall below zero, in the same round steps as
+ * `niceScale`. Zero is always on it, so a loss hangs down from the same line a
+ * profit stands on.
+ */
+export function niceDomain(values: number[]): { min: number; max: number; ticks: number[] } {
+  const high = Math.max(0, ...values);
+  const low = Math.min(0, ...values);
+  const { ticks } = niceScale(Math.max(high, -low));
+  const step = ticks[1];
+  const min = low === 0 ? 0 : Math.floor(low / step) * step;
+  const max = high === 0 && low < 0 ? 0 : Math.max(step, Math.ceil(high / step) * step);
+  const all: number[] = [];
+  for (let v = min; v <= max + step / 2; v += step) all.push(Math.round(v));
+  return { min, max, ticks: all };
+}
+
 /** 12,500 → "12.5k", for axis labels where the full figure will not fit. */
 export function compactAmount(value: number): string {
+  if (value < 0) return `−${compactAmount(-value)}`;
   if (value >= 100_000) return `${+(value / 100_000).toFixed(value % 100_000 === 0 ? 0 : 1)}L`;
   if (value >= 1_000) return `${+(value / 1_000).toFixed(value % 1_000 === 0 ? 0 : 1)}k`;
   return String(value);
@@ -154,4 +172,71 @@ export function openMonths(sheet: Sheet, throughMonth: number): OpenMonth[] {
     if (entry.pending.length + entry.upcoming.length > 0) out.push(entry);
   }
   return out;
+}
+
+/** Which months hold any figure at all, rent or bills. */
+export function monthsWithFigures(sheet: Sheet): number[] {
+  return sheet.months.filter((row) => monthRentTotal(row) > 0 || monthBillTotal(row) > 0).map((row) => row.month);
+}
+
+export type YearFacts = {
+  /** How many months the facts below are drawn from. */
+  months: number;
+  /** The month that left the most in hand. */
+  best: { month: number; amount: number } | null;
+  /** The month whose bills came to the most. */
+  costliest: { month: number; amount: number } | null;
+  /** What an ordinary month left in hand. */
+  averageKept: number | null;
+  /** Of every 100 taka of rent, how much was kept; null when no rent came in. */
+  keptPerHundred: number | null;
+};
+
+/**
+ * The year in four plain facts, drawn only from months with nothing left to
+ * record. A month whose electricity bill has not been typed in yet looks like
+ * the cheapest and most profitable of the year, and would win both titles.
+ */
+export function yearFacts(sheet: Sheet): YearFacts {
+  const unfinished = new Set(
+    openMonths(sheet, 12)
+      .filter((entry) => entry.upcoming.length > 0)
+      .map((entry) => entry.month),
+  );
+  const held = new Set(monthsWithFigures(sheet));
+  const rows = sheet.months
+    .filter((row) => held.has(row.month) && !unfinished.has(row.month))
+    .map((row) => ({ month: row.month, rent: monthRentTotal(row), bills: monthBillTotal(row) }));
+
+  if (rows.length === 0) {
+    return { months: 0, best: null, costliest: null, averageKept: null, keptPerHundred: null };
+  }
+
+  const best = rows.reduce((top, r) => (r.rent - r.bills > top.rent - top.bills ? r : top));
+  const costliest = rows.reduce((top, r) => (r.bills > top.bills ? r : top));
+  const rent = rows.reduce((sum, r) => sum + r.rent, 0);
+  const bills = rows.reduce((sum, r) => sum + r.bills, 0);
+
+  return {
+    months: rows.length,
+    best: { month: best.month, amount: best.rent - best.bills },
+    costliest: costliest.bills > 0 ? { month: costliest.month, amount: costliest.bills } : null,
+    averageKept: Math.round((rent - bills) / rows.length),
+    keptPerHundred: rent === 0 ? null : Math.round(((rent - bills) / rent) * 100),
+  };
+}
+
+/** What had been kept in all by the end of each month, January up to `throughMonth`. */
+export function runningKept(sheet: Sheet, throughMonth = 12): number[] {
+  let total = 0;
+  return sheet.months
+    .filter((row) => row.month <= throughMonth)
+    .map((row) => (total += monthRentTotal(row) - monthBillTotal(row)));
+}
+
+/** One mark for a whole month: the most pressing status of anything in it. */
+export function monthStatus(sheet: Sheet, month: number): "paid" | "pending" | "upcoming" | "empty" {
+  const open = openMonths(sheet, month).find((entry) => entry.month === month);
+  if (open) return open.pending.length > 0 ? "pending" : "upcoming";
+  return monthsWithFigures(sheet).includes(month) ? "paid" : "empty";
 }

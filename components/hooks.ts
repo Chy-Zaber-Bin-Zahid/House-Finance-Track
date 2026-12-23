@@ -16,10 +16,11 @@ import {
 
 /** Server state, all of it, owned by the query cache. */
 
-export function useSheet(year: number) {
+export function useSheet(year: number, enabled = true) {
   return useQuery({
     queryKey: ["sheet", year],
     queryFn: () => api<SheetResponse>(`/api/sheet/${year}`),
+    enabled,
   });
 }
 

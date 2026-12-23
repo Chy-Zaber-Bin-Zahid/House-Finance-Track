@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { AmountCell } from "@/components/amount-cell";
 import { ChevronRightIcon, PaidTickIcon } from "@/components/icons";
+import { MonthList } from "@/components/month-list";
 import { Card, PendingRing, UpcomingDot } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { HOUSE_CONFIG } from "@/lib/config";
@@ -36,12 +37,16 @@ export function YearSheet({
     <Card className="overflow-hidden p-0">
       {/* What this is, how to use it, and what the marks mean — above the
        * figures, where it is read before them rather than after. */}
-      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5 border-b border-line-7 px-5 py-3.5">
+      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5 border-b border-line-7 px-4 py-3.5 lg:px-5">
         <div>
           <h2 className="text-[15px] font-semibold">The sheet</h2>
-          <p className="text-[12.5px] text-muted">Every month of {sheet.year}. Click a month to fill it in.</p>
+          <p className="text-[12.5px] text-muted">
+            Every month of {sheet.year}.{" "}
+            <span className="lg:hidden">Tap a month to see each bill and rent.</span>
+            <span className="hidden lg:inline">Click a month to fill it in.</span>
+          </p>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:ml-auto text-[12.5px] text-muted">
           <span className="flex items-center gap-1.5">
             <PaidTickIcon />
             Paid
@@ -56,8 +61,12 @@ export function YearSheet({
           </span>
         </div>
       </div>
-      <div className="relative overflow-x-auto">
-        <table className="w-full min-w-[1020px] border-collapse">
+      <div className="lg:hidden">
+        {/* Keyed by year, so months opened in one year are not left open in the next. */}
+        <MonthList key={sheet.year} sheet={sheet} totals={totals} currentMonth={currentMonth} />
+      </div>
+      <div className="relative hidden overflow-x-auto lg:block">
+        <table className="w-full min-w-[920px] border-collapse">
           <caption className="sr-only">
             Bills paid and rent collected for every month of {sheet.year}
           </caption>
@@ -129,8 +138,8 @@ export function YearSheet({
                   i < sheet.months.length - 1 && "border-b border-line-5",
                 )}
               >
-                {/* Stays put while the figures scroll sideways on a phone, so a
-                 * row never loses its month. */}
+                {/* Stays put if a house with many units outgrows the window and
+                 * the figures have to scroll, so a row never loses its month. */}
                 <th
                   scope="row"
                   className={cn(td, "sticky left-0 z-10 bg-surface py-0 pl-5 text-left font-medium")}

@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { useMe, useSheet, useUnlockYear } from "@/components/hooks";
 import { useViewState } from "@/components/view-state";
-import { Button, ButtonLink, Card, Loading, Notice, PageHeading, Select, TextLink } from "@/components/ui";
+import { Button, ButtonLink, Card, Loading, Notice, PageHeading, TextLink } from "@/components/ui";
 import { Attention } from "@/components/attention";
 import { YearByYear } from "@/components/year-by-year";
 import { YearOverview } from "@/components/year-overview";
+import { YearPicker } from "@/components/year-picker";
 import { YearSheet } from "@/components/year-sheet";
 import { HOUSE_CONFIG } from "@/lib/config";
 import { downloadCsv, sheetToCsv } from "@/lib/export";
@@ -49,7 +50,6 @@ export function YearScreen() {
   /* The running year is judged up to this month; a finished one in full. */
   const currentMonth = year === currentYear ? new Date().getMonth() + 1 : null;
   const throughMonth = year < currentYear ? 12 : currentMonth;
-  const offered = [...new Set([currentYear, ...years, year])].sort((a, b) => b - a);
 
   return (
     <section aria-label="The year">
@@ -62,27 +62,17 @@ export function YearScreen() {
         }
         actions={
           <>
-            <label className="sr-only" htmlFor="year-picker">
-              Year
-            </label>
-            <Select
-              id="year-picker"
-              fit
-              className="shrink-0"
-              value={year}
-              onChange={(e) => setYear(Number(e.target.value))}
+            <YearPicker years={years} currentYear={currentYear} />
+            <Button
+              /* On a phone these two fill out their rows instead of leaving ragged gaps. */
+              className="max-sm:flex-1 max-sm:justify-center"
+              onClick={() => downloadCsv(`bills-and-rent-${year}.csv`, sheetToCsv(sheet, currency))}
             >
-              {offered.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </Select>
-            <Button onClick={() => downloadCsv(`bills-and-rent-${year}.csv`, sheetToCsv(sheet, currency))}>
               Export to Excel
             </Button>
             <ButtonLink
               variant="primary"
+              className="max-sm:w-full max-sm:justify-center"
               href={`/month/${year}/${isCurrent ? new Date().getMonth() + 1 : 1}`}
             >
               {isCurrent ? `Record ${MONTH_NAMES[new Date().getMonth()]}` : "Open a month"}
@@ -131,12 +121,7 @@ export function YearScreen() {
 
       {throughMonth ? <Attention sheet={sheet} throughMonth={throughMonth} /> : null}
 
-      <YearOverview
-        sheet={sheet}
-        totals={totals}
-        comparison={data.history.find((h) => h.year === year) ?? null}
-        currentMonth={currentMonth}
-      />
+      <YearOverview totals={totals} comparison={data.history.find((h) => h.year === year) ?? null} />
       <YearSheet sheet={sheet} totals={totals} currentMonth={currentMonth} />
 
       {sheet.units.length === 0 && sheet.billTypes.length === 0 ? (
